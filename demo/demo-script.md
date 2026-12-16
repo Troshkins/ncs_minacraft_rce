@@ -21,6 +21,7 @@ terminal and the VM screen side by side. The demo follows
 ## Checklist before recording
 
 - [ ] `make test` passes.
+- [ ] `demo/record-host.sh` dry run: it walks through the host scenes with their captions and line to say, and lists what is still missing; on the recording press Enter between scenes.
 - [ ] The benign twin run works end to end (phase B of the runbook).
 - [ ] Both client instances are installed and their `freetype.dll` hashes are known.
 - [ ] The VM has no route to the Internet during the recording.
