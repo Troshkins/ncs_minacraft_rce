@@ -1,0 +1,21 @@
+# --- secrets: never commit private keys or local settings ---
+.env
+*.pem
+*.key
+id_ed25519
+id_ed25519.pub
+
+# --- generated lab artefacts ---
+build/
+minecraft/server.properties
+minecraft/data/
+resourcepack/www/*
+!resourcepack/www/.gitkeep
+suricata/log/
+captures/*
+!captures/.gitkeep
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.pytest_cache/
