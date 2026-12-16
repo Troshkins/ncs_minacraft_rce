@@ -90,15 +90,16 @@ ids-test: sim
 	docker compose run --rm suricata -r /captures/sim-delivery.pcap -l /var/log/suricata/sim
 	$(MAKE) correlate EVE=suricata/log/sim/eve.json
 
-# The Alpine package keeps classification.config and reference.config readable by root only: copies go to build/.
-build/classification.config build/reference.config:
+# The Alpine package keeps classification.config, reference.config and threshold.config readable by root only: copies go to build/.
+build/classification.config build/reference.config build/threshold.config:
 	mkdir -p build
 	if [ -r /etc/suricata/$(notdir $@) ]; then cp /etc/suricata/$(notdir $@) $@; else sudo cat /etc/suricata/$(notdir $@) > $@; fi
 
-$(LOCALCFG): suricata/suricata.yaml suricata/rules/ncs-minecraft.rules build/classification.config build/reference.config
+$(LOCALCFG): suricata/suricata.yaml suricata/rules/ncs-minecraft.rules build/classification.config build/reference.config build/threshold.config
 	sed -e 's|^\(default-rule-path:\).*|\1 $(CURDIR)/suricata/rules/|' \
 	    -e 's|^\(classification-file:\).*|\1 $(CURDIR)/build/classification.config|' \
 	    -e 's|^\(reference-config-file:\).*|\1 $(CURDIR)/build/reference.config|' $< > $@
+	grep -q '^threshold-file:' $@ || echo 'threshold-file: $(CURDIR)/build/threshold.config' >> $@
 
 ids-local: sim $(LOCALCFG)
 	rm -rf $(LOCALLOG)          # eve.json is appended to an existing file: start from an empty directory
