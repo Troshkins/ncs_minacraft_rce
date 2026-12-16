@@ -43,6 +43,8 @@ tools/                    pack staging, benign twin, pack inspection, lab config
 lab/wine/                 single-host lab: download and verify the files of the Windows
                          client, run it under Wine with server, pack host and trigger,
                          and a harness that measures the heap placement of the exploit
+lab/linux-asan/           the memory error itself: the fonts of the pack against FreeType
+                         2.14.3 and 2.15.0 built with the address sanitizer, on Linux
 tests/                    unit tests of the tools and of the detection rules
 docs/                     topology, vulnerability analysis, client VM, runbook,
                          detection, mitigation, Wine lab, examples
@@ -89,7 +91,9 @@ The run in the VM is prepared from documentation and the upstream PoC and has
 not been made yet. The steps up to the trigger were run in the single-host
 form (Wine lab): the pack was delivered and both phases were accepted, but no
 Calculator appeared there (`docs/wine-lab.md`). The VM, or a Windows machine,
-is needed for the reproduction of the native stage.
+is needed for the reproduction of the native stage. The memory error itself
+needs neither: `lab/linux-asan/` shows it on Linux with an instrumented build
+of FreeType (`docs/examples/asan-oob-write.txt`).
 
 ## Single host without Windows: the Wine lab
 
@@ -140,6 +144,7 @@ ids-local` does the same with the Suricata package of the host.
 | `lab/wine/prepare.py` | Single-host lab: download and verify the files of the Windows client 26.3 with the vulnerable library |
 | `lab/wine/run.py --pack PACK` | Single-host lab: server, pack host, client under Wine, trigger; `--record`, `--shots`, `--phases` |
 | `lab/wine/harness/analyze.py --fonts DIR` | Replay the FreeType calls of the client on the pack's fonts under Wine and tabulate where the heap puts the interpreter context |
+| `lab/linux-asan/asan.py --fonts DIR` | Build FreeType 2.14.3 and 2.15.0 with the address sanitizer and load the pack's fonts with the calls of the client: the access past the point buffer appears with 2.14.3 only |
 
 ## Documentation
 

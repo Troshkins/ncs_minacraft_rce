@@ -31,6 +31,7 @@ The sections follow both outlines of the assignment:
 | Vulnerability analysis from primary sources | done, section 4 and `docs/vulnerability-analysis.md` |
 | Lab, pack tooling, trigger, capture, analyzer, rules, correlation | implemented, 94 automated tests pass |
 | Static triage of the PoC pack | done: 144 of 144 fonts flagged |
+| The memory error itself, with an instrumented build | shown natively on Linux: FreeType 2.14.3 reads and writes past the point buffer in `Move_Zp2_Point` on 144 of 144 fonts; 2.15.0 reports nothing |
 | Rules with the real engine (Suricata 8.0.8) | done: configuration and rules accepted; the replay of the simulated capture alerts from all seven rules and raises an incident |
 | Chain with the real client 26.3 | done in the single-host lab (Wine): benign twin, delivery and trigger of the PoC pack, capture, analyzer, sensor |
 | Native stage of the PoC | not reproduced: it did not occur under Wine in any replay (144 faces), and the harness of the lab measures why (`docs/wine-lab.md`, section 6); needs a Windows machine |
@@ -135,6 +136,16 @@ font supplies, instead of from the number of points the zone holds. A crafted
 composite glyph reports more points than were allocated, and the loop writes
 past the end of the heap buffer through `Move_Zp2_Point`. The fix computes the
 limit as `zp2.n_points - 4`.
+
+**Measured.** The fonts of the PoC pack, unmodified, were loaded with the
+calls the client makes, against FreeType built with the address sanitizer on
+Linux (`lab/linux-asan/`). With 2.14.3 the load of the trigger glyph moves a
+zone of 5 points whose limit, 66, comes from its contour table while the zone
+starts at point 65 of the 104-point buffer: 27 points lie beyond the buffer.
+Each x coordinate is read and written there, changed by `+0x80` and put back,
+and the glyph load still returns error 0. It happens on 144 of 144 fonts.
+With 2.15.0 the same run gives no report
+(`docs/examples/asan-oob-write.txt`).
 
 **From the write to code execution.** The sweep corrupts FreeType's execution
 context, which makes the interpreter run a program the font installed with
@@ -341,6 +352,7 @@ Details: `docs/mitigation.md`.
 | T3 | vulnerable | Server Resource Packs: Disabled | no download, the player is disconnected | |
 | T4 | vulnerable | prompt declined | as T3 | |
 | T5 | vulnerable | benign twin pack | the actionbar is rendered, blank for the fonts of the pack (their first provider is a blank space glyph); the client stays in the game | single-host lab: the twin pack was fetched and loaded and the server accepted all 144 actionbars of phase F; with a visible twin font the bar stayed blank for the fonts of the pack and showed a missing-glyph box for fonts that are not in the pack; the client stayed in the game. Not run on Windows |
+| T6 | library level | FreeType 2.14.3 and 2.15.0 with the address sanitizer, the fonts of the pack | 2.14.3: access past the point buffer; 2.15.0: none | 2.14.3: read and write past the point buffer in `Move_Zp2_Point` on 144 of 144 fonts, every glyph load still returning error 0; 2.15.0: no report (`docs/examples/asan-oob-write.txt`) |
 
 The rows without an observation need a Windows machine or the VM. T1 shows
 the limit of the single-host lab: the trace of a run without code execution

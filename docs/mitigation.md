@@ -20,6 +20,13 @@ already use FreeType through `lwjgl-freetype` (1.20.5 to 1.21.11) still list
 the stock `lwjgl-freetype:3.3.3` in their metadata, as read on 2026-12-16.
 Whether the PoC works on those versions was not tested here.
 
+The fix itself was verified at the library level, without a Windows machine:
+with an instrumented build of FreeType on Linux (`lab/linux-asan/`), the 144
+fonts of the PoC pack make 2.14.3 read and write past the point buffer in
+every load of the trigger glyph, and 2.15.0 reports nothing
+(`examples/asan-oob-write.txt`). That is test T6 below. T2, the client with
+the rebuilt library, is still open.
+
 ## 2. What a player can do
 
 | # | Measure | Effect | Limit |
@@ -56,6 +63,7 @@ Each test uses the same lab. "Network" is what `tools/analyze_pcap.py` reports.
 | T3 | vulnerable 26.3 | Server Resource Packs: Disabled, `require-resource-pack=true` | No download; the player is disconnected | push without a following HTTP request; no actionbars | |
 | T4 | vulnerable 26.3 | prompt declined | as T3 | as T3 | |
 | T5 | vulnerable 26.3 | benign twin pack | The actionbar is rendered, blank for the fonts of the pack: their first provider is a blank space glyph. The client stays in the game | stages 0-4 with the SHA-1 of the twin pack | single-host lab under Wine: the twin pack was fetched and loaded and the server accepted all 144 actionbars of phase F; with a visible twin font the bar stayed blank for the fonts of the pack and showed a missing-glyph box for other fonts; the client stayed in the game. Not run on Windows |
+| T6 | library level, Linux | FreeType 2.14.3 and 2.15.0 built with the address sanitizer; the fonts of the pack, loaded with the calls of the client (`lab/linux-asan/`) | 2.14.3: access past the point buffer; 2.15.0: none | not on the wire | 2.14.3: a read and a write past the point buffer in `Move_Zp2_Point` on 144 of 144 fonts, 27 points beyond the buffer, while every glyph load returns error 0; 2.15.0: no report (`examples/asan-oob-write.txt`) |
 
 The observations come from the single-host lab ([wine-lab.md](wine-lab.md)),
 where the client runs under Wine and the native stage of the exploit did not
