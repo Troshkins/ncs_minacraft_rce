@@ -39,7 +39,7 @@ services:
   # Host network: the sensor must see the traffic between the VM and the published ports.
   suricata:
     build: ./suricata
-    image: ncs/suricata:7.0
+    image: ncs/suricata:8.0
     restart: unless-stopped
     network_mode: host
     cap_add:

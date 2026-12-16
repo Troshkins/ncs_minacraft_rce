@@ -1,7 +1,7 @@
 # Detection: what a network sensor sees of the attack chain
 
 This note explains the rule set in `suricata/rules/ncs-minecraft.rules`, what it can and
-cannot see, how the alerts are correlated into incidents, and how to validate both.
+cannot see, how the alerts are correlated into incidents, and how both were validated.
 
 ## 1. The chain on the wire
 
@@ -23,7 +23,8 @@ Two properties of the Minecraft stream decide whether stages 2 and 4 are readabl
   start as unreadable.
 * **Compression.** With the default `network-compression-threshold` of 256 a packet smaller than
   256 bytes travels uncompressed. The resource pack push and the actionbar packets are far below
-  that threshold.
+  that threshold. A capture of the real 26.3 client confirms both: the analyzer shows the
+  threshold, the push packet and every actionbar packet.
 
 ## 2. The rules
 
@@ -35,18 +36,25 @@ script reads these two values to group alerts by Minecraft client.
 | 1000201 | 0 | RCON login packet (type 3) to port 25575 | The console password crosses the network in clear. Visible only when the capture point lies between the trigger and the server |
 | 1000202 | 0 | RCON command `title ... actionbar {... "font": ...}` that names a font outside the `minecraft` namespace | The server operator making the client render a pack font. Same visibility limit as above |
 | 1000203 | 2 | Add Resource Pack packet by its structure: packet id, 16-byte UUID, URL, optional 40-digit SHA-1, two flag bytes | Works for every packet below the compression threshold in a clear-text stream; blind in online mode. Packet ids: 0x09 (configuration) and 0x52 (play) for 26.1-26.3, 0x07 in older releases |
-| 1000204 | 3 | HTTP `GET` of a URI ending in `.zip` with a User-Agent starting with `Java/` | The fetch by the game. The User-Agent is a hypothesis that has to be confirmed from the first real capture |
+| 1000204 | 3 | HTTP `GET` of a URI ending in `.zip` with a User-Agent starting with `Minecraft Java/` | The fetch by the game. The User-Agent is the one the real 26.3 client sends (`Minecraft Java/26.3`) |
 | 1000205 | 3 | HTTP response body that starts with the ZIP magic and contains `pack.mcmeta` | Any Minecraft resource pack delivered over plain HTTP; the file is stored |
 | 1000206 | 3 | As 1000205, plus `/font/` and `.ttf` in the body | A pack that ships TrueType fonts: the vehicle of the exploit. The file is stored |
-| 1000207 | 4 | Burst of at least 10 packets in 60 s to one client whose NBT text names a font outside the `minecraft` namespace | The trigger of the exploit: 144 actionbars per phase. Blind in online mode |
+| 1000207 | 4 | Server text whose NBT names a font outside the `minecraft` namespace | The trigger of the exploit: the PoC sends 144 actionbars per phase. Blind in online mode |
 
 Known weaknesses:
 
 * Rules 1000205 and 1000206 also fire for legitimate packs with fonts. Many public servers ship
   their own pack, some with TrueType fonts. They are indicators, not proof.
-* Rule 1000207 fires for any server that sends a lot of text in a pack font. Servers use pack
-  fonts for icons, so a busy scoreboard or chat can look similar. The burst and the correlation
-  with a pack download are what make it useful.
+* Rule 1000207 fires for any server that sends text in a pack font. Servers use pack fonts for
+  icons, so a busy scoreboard or chat can look similar. A stream without an application layer
+  parser is inspected in stretches of about 2.5 KB, so the rule fires once per stretch that
+  contains such text, not once per packet: the burst shows as several alerts, and the
+  correlation with a pack download is what makes it useful.
+* The counts of rules 1000202 and 1000207 are not packet counts. Both inspect a stream without
+  an application layer parser, and where the stretches fall differs slightly between replays:
+  on three replays of the same real capture rule 1000202 raised 288 to 293 alerts for 288
+  console commands and rule 1000207 raised 20 to 23 for 288 actionbar packets. The packet
+  counts come from `tools/analyze_pcap.py`.
 * An attacker who serves the pack over HTTPS defeats rules 1000204 to 1000206. Only the TLS
   server name and the byte count remain (`tools/analyze_pcap.py` prints the server name).
 * An online-mode server defeats rules 1000203 and 1000207 as well.
@@ -64,7 +72,10 @@ INCIDENT client 192.168.56.20: stages pack_push -> pack_fetch -> pack_transfer -
 ```
 
 The RCON stage is reported separately for the operator host: it is management traffic between
-the attacker and their own server, not something the victim receives.
+the attacker and their own server, not something the victim receives. That needs distinct
+addresses. In the single-host lab ([wine-lab.md](wine-lab.md)) the operator, the server, the
+pack host and the client all have `127.0.0.1`, and the RCON stage becomes part of the incident
+of the client.
 
 ## 4. Beyond the network sensor
 
@@ -82,19 +93,25 @@ the attacker and their own server, not something the victim receives.
   enabled), followed by the termination of the game. A game should never start calculator or a
   shell; an EDR rule on "child process of the Minecraft Java process" covers this stage.
 
-## 5. Validation status
+## 5. Validation
 
-| Check | Status |
+| Check | Result |
 |-------|--------|
-| Structure of the rules (syntax fields, unique SIDs 1000000-1999999, metadata) | automated, `make test` |
-| Meaning of the patterns against the simulated wire format (`tests/test_rules.py`) | automated, `make test`: the push rule matches exactly the one resource pack packet, the font rule counts every actionbar, nothing matches the encrypted stream |
-| Suricata accepts the rules and the configuration (`suricata -T`) | run `make ids-test` on the Docker host |
-| Alerts on a replay of `captures/sim-delivery.pcap` | run `make ids-test`: expected are all seven SIDs and one incident for `192.168.56.20` |
-| Alerts on a real capture of the lab | to be recorded during the reproduction, see `docs/reproduction-runbook.md` |
-| User-Agent of the real pack download (rule 1000204) | confirm from the first real capture and adjust the rule |
+| Structure of the rules (syntax fields, unique SIDs 1000000-1999999, metadata) | unit tests, `make test` (94 tests) |
+| Meaning of the patterns against the simulated wire format (`tests/test_rules.py`) | unit tests, `make test` |
+| Suricata accepts the configuration and the rules (`suricata -T`) | yes with Suricata 8.0.8: 7 rules loaded, 0 failed |
+| Replay of the synthetic capture through the engine | alerts from all seven rules, the pack stored, one incident for the client with four stages (`make ids-local`; `docs/examples/suricata-replay.txt`) |
+| Real capture of the 26.3 client, run in the Wine lab | 317 alerts: 1000201: 2, 1000202: 288, 1000203: 1, 1000204: 1, 1000205: 1, 1000206: 1, 1000207: 23; the PoC pack stored and flagged by the inspector (`SUSPECT`, 144 of 144 fonts); one incident with all five stages (`docs/examples/lab-capture-analysis.txt`, `docs/examples/lab-capture-suricata.txt`) |
+| Same replay in the sensor container (`make ids-test`) | prepared; to be run on the Docker host |
 
-The rules were written for Suricata 7.0.14 (the version of the Alpine 3.22 package used by the
-sensor image). The keywords are unchanged in 8.0.
+The first replay through the real engine caught two mistakes that the unit tests could not:
+the simulated TCP handshake carried wrong acknowledgement numbers, so Suricata never treated
+the flows as established, and the User-Agent rule assumed a value that the real client does
+not send. Running the rules against the engine and against real traffic is part of the test,
+not an optional step.
+
+The rules and the configuration were validated with Suricata 8.0.8, the version of the Alpine
+3.24 package used by the sensor image.
 
 Packet identifiers follow the tables for protocol 777 (Minecraft 26.3) of
 [minecraft.wiki](https://minecraft.wiki/w/Java_Edition_protocol/Packets) (CC BY-SA 3.0).

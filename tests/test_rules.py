@@ -20,7 +20,7 @@ import simulate_delivery as sim  # noqa: E402
 RULES = Path(__file__).resolve().parents[1] / "suricata" / "rules" / "ncs-minecraft.rules"
 HEADER = re.compile(r"^(alert|drop|pass|reject)\s+(\S+)\s+(\S+)\s+(\S+)\s+(->|<>|<-)\s+(\S+)\s+(\S+)\s*\((.*)\)\s*$")
 KEYWORDS = {"msg", "flow", "content", "pcre", "offset", "depth", "distance", "within", "endswith", "startswith",
-            "filestore", "classtype", "sid", "rev", "metadata", "detection_filter", "app-layer-protocol",
+            "filestore", "classtype", "sid", "rev", "metadata", "detection_filter", "app-layer-protocol", "pkt_data",
             "http.method", "http.uri", "http.user_agent", "file.data"}
 CLASSTYPES = {"trojan-activity", "policy-violation"}
 
@@ -91,7 +91,8 @@ class RuleSyntaxTest(unittest.TestCase):
             self.assertEqual(names.count("sid"), 1, line)
             self.assertEqual(names.count("rev"), 1, line)
             self.assertTrue(set(names) <= KEYWORDS, (set(names) - KEYWORDS, line))
-            sticky = ("filestore", "endswith", "startswith", "http.method", "http.uri", "http.user_agent", "file.data")
+            sticky = ("filestore", "endswith", "startswith", "pkt_data", "http.method", "http.uri", "http.user_agent",
+                      "file.data")
             self.assertTrue(all(value for name, value in rule["options"] if name not in sticky), line)
             self.assertEqual(line.count('"') % 2, 0, line)
 
@@ -172,7 +173,7 @@ class RuleSemanticsTest(unittest.TestCase):
     def test_stage3_http_request_and_response(self):
         requests = [p[4] for p in self.offline if p[3] == 8080]
         request = ap.parse_request(requests[0])
-        self.assertEqual((request["method"], request["user_agent"][:5]), ("GET", "Java/"))
+        self.assertEqual((request["method"], request["user_agent"]), ("GET", "Minecraft Java/26.3"))
         self.assertTrue(request["target"].endswith(".zip"))
         # Rule 1000206 chains four matches on the file: the ZIP magic, then three strings in order.
         body, position = self.http_body, 0

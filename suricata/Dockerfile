@@ -1,5 +1,6 @@
-# Suricata from the Alpine 3.22 repository (7.0.x) with the lab configuration and rules.
-FROM alpine:3.22
+# Suricata from the Alpine 3.24 repository (8.0.x) with the lab configuration and rules.
+# The configuration is validated against this version of the package.
+FROM alpine:3.24
 
 RUN apk add --no-cache suricata \
  && mkdir -p /etc/suricata/rules /var/log/suricata /captures

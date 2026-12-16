@@ -36,17 +36,17 @@ outputs:
             metadata: yes
         - http:
             extended: yes
-        - fileinfo:
+        # "files" replaced "fileinfo" as the name of this type; Suricata 8.0 no longer accepts the old name.
+        - files:
             force-magic: yes
         - flow
   - fast:
       enabled: yes
       filename: fast.log
-
-# Keep whole files extracted by rules with "filestore" (stream-depth 0 = no limit).
-file-store:
-  version: 2
-  stream-depth: 0
+  # Rules with "filestore" store files through this output: <log dir>/filestore/<xx>/<sha256>
+  - file-store:
+      version: 2
+      enabled: yes
 
 af-packet:
   - interface: eth0
