@@ -16,7 +16,7 @@ instead of showing Calculator.
 | 4 | 1:45 | Lab | `docker compose ps`: server, pack host, sensor (Suricata 8.0). The VM settings: host-only adapter |
 | 5 | 2:15 | What the pack is | `make poc`: the pack is fetched at a pinned commit and checked against the published SHA-1; `make inspect`: verdict `SUSPECT`, 144 of 144 fonts with an `IDEF` on SHZ |
 | 6 | 3:00 | Start | `tools/capture.sh start`, `make up`, the server log reaches `Done` |
-| 7 | 3:30 | Benign twin (short) | With the twin pack: join, accept, `make trigger`, the characters appear in the action bar, nothing else happens. One sentence: every stage ran, no exploit |
+| 7 | 3:30 | Benign twin (short) | With the twin pack: join, accept, `make trigger`. The action bar stays blank, because the first provider of each font is a blank space glyph, and nothing else happens. One sentence: every stage ran, no exploit |
 | 8 | 4:15 | Reproduction | In the VM: hash of `freetype.dll` of the `26.3-vulnerable` instance is `fcac5b5a...`. Join, accept the pack. On the host: `make trigger`. Screen recording of the VM until Calculator opens and the game exits |
 | 9 | 6:00 | Evidence on the host | `tools/capture.sh stop`, `make analyze`: stages 0–4 and `SHA-1 MATCH`. `make correlate`: `INCIDENT` with four stages. `fast.log` with the alerts, the stored pack in `suricata/log/filestore` |
 | 10 | 7:00 | Mitigation | The patched stock installation: the DLL hash differs; the same pack and the same trigger, nothing happens; the capture shows the same stages. Then *Server Resource Packs: Disabled*: no download in the capture. `captures/sim-online-mode.pcap`: the blind spot of encryption |
@@ -33,7 +33,7 @@ host and the trigger on the same host. The recording of the display comes from
 |---|-------|------------------------|
 | 4 | Lab | The components on one host: `make wine-prepare` has downloaded the files of the client; `ls ~/.cache/ncs_minacraft_rce/deps`. One sentence: everything binds to `127.0.0.1` |
 | 5, 6 | Pack and start | As above; instead of `make up`: terminal 1 `tcpdump -i lo -w lab.pcap 'tcp port 25565 or tcp port 25575 or tcp port 8766'`, terminal 2 `make wine-run ARGS="--record demo.mp4"` |
-| 7 | Benign twin | `make wine-run PACK=<benign twin>`: the game window joins, `PACK_SERVED`, `STOCK_CLIENT_PACK_READY`, phase F runs |
+| 7 | Benign twin | `make wine-run PACK=<benign twin>`: the game window joins, `PACK_SERVED`, `STOCK_CLIENT_PACK_READY`, phase F runs; the action bar stays blank for the fonts of the pack |
 | 8 | Reproduction | With the upstream pack: the stage lines `PACK_SERVED`, `CLIENT_JOINED`, `STOCK_CLIENT_PACK_READY`, then `F 001/144 ... accepted` up to `A 144/144`. State what happened on this host: whether `POC_SUCCESS` or `POC_FAILURE` was printed, and what that means |
 | 9 | Evidence | `python3 tools/analyze_pcap.py lab.pcap`, `make ids-local REPLAY=lab.pcap`, `make correlate EVE=build/suricata-local/eve.json`, `python3 tools/inspect_pack.py build/suricata-local/filestore/8a/8ac18bc8...da01` |
 
