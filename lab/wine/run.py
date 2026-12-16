@@ -207,7 +207,7 @@ def at(data, width, x, y):
 
 def welcome_dialog_shown(env, window):
     """The first-run welcome of the game: a dark box above a grey Continue button (positions for a 1280x720 window)."""
-    if not window:
+    if not window or window[2] < 1280 or window[3] < 720:      # the positions below are those of a 1280x720 window
         return False
     x, y, width, height = window
     data = pixels(env, (x, y, width, height))
@@ -324,7 +324,6 @@ def main(argv=None):
     parser.add_argument("--server-port", type=int, default=DEFAULT_PORTS[0], help="game server port (default: 25565)")
     parser.add_argument("--rcon-port", type=int, default=DEFAULT_PORTS[1], help="RCON port (default: 25575)")
     parser.add_argument("--http-port", type=int, default=DEFAULT_PORTS[2], help="port of the pack host (default: 8766)")
-    parser.add_argument("--wine-debug", default="-all", help="WINEDEBUG value for the client (default: -all)")
     args = parser.parse_args(argv)
     ports = (args.server_port, args.rcon_port, args.http_port)
     for signal_number in (signal.SIGTERM, signal.SIGINT):        # so that the cleanup below runs
@@ -338,7 +337,7 @@ def main(argv=None):
     deps, prefix = root / "deps", root / "wine"
     if not (deps / "classpath.txt").is_file():
         sys.exit(f"{deps} is not prepared: run lab/wine/prepare.py --root {root} first")
-    env = {**os.environ, "WINEPREFIX": str(prefix), "WINEDEBUG": args.wine_debug, "LIBGL_ALWAYS_SOFTWARE": "1"}
+    env = {**os.environ, "WINEPREFIX": str(prefix), "WINEDEBUG": "-all", "LIBGL_ALWAYS_SOFTWARE": "1"}
     if not prefix.is_dir():
         # wineboot stops at a dialog when no wine-mono or wine-gecko package is installed; the game needs neither
         boot = {**env, "WINEDLLOVERRIDES": ",".join(filter(None, [env.get("WINEDLLOVERRIDES", ""), "mscoree,mshtml="]))}
