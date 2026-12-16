@@ -68,7 +68,7 @@ struct options {
     int default_memory, stride, log_noise;
 };
 
-static struct options options = { "Z:\\tmp\\ncs-demo\\poc-fonts", "ftprobe.log", 144, 0, 0x2000, 0, 1, 0, 0, 0, 0, 0, 0 };
+static struct options options = { NULL, "ftprobe.log", 144, 0, 0x2000, 0, 1, 0, 0, 0, 0, 0, 0 };
 static HANDLE heap, output;
 static FT_Memory memory_rec;
 static int tracking;
@@ -567,15 +567,17 @@ static void statistics(struct face_info *faces)
     unsigned i, run, found = 0, exact = 0, below = 0, below_next = 0, points_lfh = 0, context_lfh = 0;
 
     for (i = 0; i < options.faces; i++) {
-        deltas[i] = delta_of(faces + i);
-        found += faces[i].context != 0;
-        exact += deltas[i] == 0x350;
-        below += deltas[i] < 0;
-        below_next += deltas[i] == -0x360;
+        int64_t value;
         points_lfh += faces[i].points_lfh;
         context_lfh += faces[i].context_lfh;
+        if (!faces[i].context) continue;          /* nothing found for this face: not a placement */
+        value = (int64_t)faces[i].context - (int64_t)faces[i].points;
+        deltas[found++] = value;
+        exact += value == 0x350;
+        below += value < 0;
+        below_next += value == -0x360;
     }
-    for (i = 1; i < options.faces; i++) {         /* insertion sort of the deltas */
+    for (i = 1; i < found; i++) {                 /* insertion sort of the deltas */
         int64_t value = deltas[i];
         unsigned j = i;
         while (j && deltas[j - 1] > value) { deltas[j] = deltas[j - 1]; j--; }
@@ -596,8 +598,8 @@ static void statistics(struct face_info *faces)
     out = put_text(out, " context_in_lfh=");
     out = put_dec(out, context_lfh);
     out = put_text(out, " deltas:");
-    for (i = 0; i < options.faces; i += run) {
-        for (run = 1; i + run < options.faces && deltas[i + run] == deltas[i]; run++) { }
+    for (i = 0; i < found; i += run) {
+        for (run = 1; i + run < found && deltas[i + run] == deltas[i]; run++) { }
         *out++ = ' ';
         if (deltas[i] >= 0) *out++ = '+';
         out = put_hex(out, deltas[i] < 0 ? (uint64_t)(-deltas[i]) : (uint64_t)deltas[i]);
@@ -712,6 +714,12 @@ int main(int argc, char **argv)
     }
     if (options.faces > 144) options.faces = 144;
     if (!options.create_threads) options.create_threads = 1;
+    if (!options.stride && !options.fonts) {
+        out = put_line(line, "USAGE ftprobe.exe --fonts DIR [--log FILE] [--faces N] [--churn N] [--threads N] "
+                             "[--default-memory] [--delay-f MS] [--quiet MS] [--delay-a MS], or --stride for the block size");
+        say(line, out - line);
+        failed++;
+    }
     out = put_text(line, "FTPROBE faces=");
     out = put_dec(out, options.faces);
     out = put_text(out, " default_memory=");
@@ -886,8 +894,8 @@ int main(int argc, char **argv)
         if (!faces[i].face || !faces[i].face->internal) continue;
         cleanup_face = i;
         FT_Done_Face_entry(faces[i].face);
-    FT_Done_Library_entry(library);
     }
+    FT_Done_Library_entry(library);
     if (memory_rec && !options.default_memory) HeapFree(heap, 0, memory_rec);
     return result;
 }

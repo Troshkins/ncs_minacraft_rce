@@ -11,6 +11,8 @@ needs next to the placement that was measured.
 --fonts holds deferred-000.ttf .. deferred-143.ttf (unpacked from the PoC pack) and --natives the
 freetype.dll that lab/wine/prepare.py verified (default: the lab root of that script). --timing adds
 the replay with the delays of the upstream sender, which takes about five minutes.
+
+The exit code is 0 when every replay ran and none of them started the calculator, and 1 otherwise.
 """
 import argparse
 import atexit

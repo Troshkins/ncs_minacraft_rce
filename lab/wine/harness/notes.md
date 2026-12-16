@@ -21,8 +21,9 @@ The calls were read from `com.mojang.blaze3d.font.TrueTypeGlyphProvider` and
 The library is the stock `freetype.dll` of lwjgl-freetype 3.4.3. It is created with a memory
 manager that calls `HeapAlloc`/`HeapReAlloc`/`HeapFree` on the process heap exactly as the static
 C runtime inside that DLL does, so every allocation of FreeType is logged without changing the
-heap behaviour. A second run with plain `FT_Init_FreeType` finds the contexts by scanning memory
-and gives the same placement and the same glyph results for all 288 loads.
+heap behaviour. A second run with plain `FT_Init_FreeType` finds the contexts by scanning memory:
+it gives the same block sizes and totals and the same glyph results for all 288 loads; the delta of
+five of the 144 faces differs.
 
 The exploit needs the interpreter context (`TT_ExecContextRec`, 832 bytes, allocated by
 `TT_New_Context` when a face loads its first hinted glyph) to start at `P + 0x350`, where `P` is
@@ -37,18 +38,21 @@ then does the out-of-bounds SHZ sweep reach the `error` field of the context tha
 is the directory with the `freetype.dll` that `lab/wine/prepare.py` verified. The script downloads
 the FreeType 2.14.3 sources for the headers (checksum pinned), builds `ftprobe.exe` and the
 `calc.exe` stand-in with mingw-w64, creates its own Wine prefix and X display, runs the replays
-and prints one table. `ftprobe.exe` reports every `calc.exe` that it starts.
+and prints one table. `ftprobe.exe` reports every `calc.exe` that it starts. `analyze.py` exits
+with 0 when every replay ran and none started the calculator, and with 1 otherwise.
 
 ## Measurements (Wine 11.0)
 
 Block size for an 832-byte allocation on the process heap (`--stride`):
 
-| Situation | Block | Gap between consecutive blocks |
-|-----------|-------|-------------------------------|
-| first 16 live blocks of that size | 0x350 | 0x350 |
-| from the 17th live block on (LFH) | 0x360 | 0x360 |
+| Live blocks of that size | Block | Gap to the next block |
+|--------------------------|-------|-----------------------|
+| 1st to 16th | 0x350 | 0x350 |
+| 17th, the switch to the LFH | 0x370 | 0x370 |
+| from the 18th on (LFH) | 0x360 | 0x360 |
 
-Replay on the 144 faces, placement of the context relative to the point buffer:
+Replay on the 144 faces, placement of the context relative to the point buffer (one run per row;
+the last three columns move by a few faces from run to run, the second one did not):
 
 | Replay | Context at `P + 0x350` | Context below `P` | Context at `P - 0x360` | Point buffer from LFH |
 |--------|-----------------------|------------------|------------------------|-----------------------|
@@ -67,27 +71,35 @@ the sweep misses the executing context, the appended inverse SHZ undoes its writ
 
 ## Why
 
-Both objects come from the first hinted glyph load of a face: the context first, then, six
-allocations later, the point buffer. Everything else follows from `dlls/ntdll/heap.c` of Wine 11:
+Both objects come from the first hinted glyph load of a face: the context first, then the point
+buffer, with five other allocations of the face in between. What follows is from
+`dlls/ntdll/heap.c` of Wine 11:
 
 * **Size classes.** Low fragmentation heap blocks between 0x200 and 0x3ff bytes are rounded to
   multiples of 0x20 (`BIN_SIZE_STEP_2`), so a block for 832 bytes is 0x360 bytes, not 0x350.
-  The lane at `P + 0x350` then lies inside the tail of the block of `P` itself and can never be
-  the `error` field of a context.
-* **When the LFH is used.** A size class below 0x400 switches to the LFH as soon as more than 16
-  of its blocks are alive at once (`bin_try_enable`) and never switches back. The pack keeps two
-  such blocks per face, so the switch happens while the 9th face loads; any other user of that
-  size class in the process only makes it earlier. Before the switch the backend packs blocks of all sizes
+  For a point buffer that comes from the LFH, the lane at `P + 0x350` lies inside the tail of
+  the block of `P` itself and cannot be the `error` field of a context.
+* **When the LFH is used.** A size class below 0x400 switches to the LFH once more than 16 of
+  its blocks have been taken without being given back (`bin_try_enable`), and never switches
+  back; the LFH serves the 18th live block of the size onwards. The pack keeps two such blocks
+  per face, so the switch happens while the 9th face loads; any other user of that size class
+  in the process only makes it earlier. Before the switch the backend packs blocks of all sizes
   in allocation order, which puts the context 0x1cb90 bytes below the point buffer, with the
   other arrays of the face in between.
 * **Order inside a group.** `group_find_free_block` takes the lowest free slot of the thread's
-  group, so a block allocated later never lands below the one allocated just before. The context
-  therefore sits at `P - 0x360` in most faces, and the sweep, which writes upwards from `P`,
-  cannot reach it.
+  group. In the replays without delays a block taken later never lands below the one taken just
+  before, so the context sits at `P - 0x360` in most faces, and the sweep, which writes upwards
+  from `P`, does not reach it. With the delays of the sender between the loads, the context of
+  a face can also end up above its point buffer; that happened in a few faces of that replay.
 
 ## Conclusion
 
-Under Wine 11 the native stage of the PoC cannot fire as delivered, whatever the timing, the
-threads or the heap history: the context can only be below the point buffer, and 0x360 bytes away
-instead of 0x350. Showing Calculator needs a Windows host. A variant of the exploit for Wine's
-allocator would be a different exploit and is outside the scope of the course task.
+Under Wine 11 the native stage of the PoC did not fire in any replay: in seven configurations
+the interpreter context never started at `P + 0x350`, in none of the 144 faces. For the faces
+whose point buffer comes from the LFH (136 of 144, from the 9th face on) the block size rules
+that placement out. For the first eight faces, which the backend places, it is a measurement
+rather than a proof: there the context lies far below the point buffer or, in a few faces of
+the replay with delays, above it, but never exactly 0x350 above it.
+
+Showing Calculator needs a Windows host. A variant of the exploit for Wine's allocator would be
+a different exploit and is outside the scope of the course task.
