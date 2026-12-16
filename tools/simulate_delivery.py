@@ -152,8 +152,7 @@ class TcpDialogue:
     def __init__(self, clock, writer, client, server):
         self.clock, self.writer = clock, writer
         self.client, self.server = client, server
-        self.sequence = {True: 1_000_000, False: 5_000_000}    # True = client side
-        self.ack = {True: 0, False: 0}
+        self.sequence = {True: 1_000_000, False: 5_000_000}    # next sequence number to send; True = client side
         self.identity = 0
         self._exchange(True, SYN, b"")
         self._exchange(False, SYN | ACK, b"")
@@ -162,17 +161,14 @@ class TcpDialogue:
     def _exchange(self, from_client, flags, payload):
         sender, receiver = (self.client, self.server) if from_client else (self.server, self.client)
         wire_sender, wire_receiver = (sender.ip, sender.port, sender.mac), (receiver.ip, receiver.port, receiver.mac)
+        # The acknowledgement is the peer's next sequence number; a bare SYN has none.
+        acknowledgement = 0 if flags == SYN else self.sequence[not from_client]
         self.identity += 1
         self.writer.write(self.clock.now, ethernet(wire_sender, wire_receiver,
                                                     tcp_segment(wire_sender, wire_receiver, self.sequence[from_client],
-                                                                self.ack[from_client], flags, payload),
+                                                                acknowledgement, flags, payload),
                                                     self.identity))
-        if flags & SYN:
-            self.sequence[from_client] += 1
-        else:
-            self.sequence[from_client] += len(payload)
-        if flags & (SYN | ACK):
-            self.ack[from_client] = self.sequence[not from_client]
+        self.sequence[from_client] += len(payload) + (1 if flags & SYN else 0)
 
     def _send(self, from_client, payload, gap):
         for offset in range(0, len(payload), MSS):
@@ -225,7 +221,8 @@ class Scenario:
         self.gap, self.quiet = timing or (0.05, 1.5)
         self.client_ip, self.host_ip = "192.168.56.20", "192.168.56.1"
         self.server = Peer(self.host_ip, 25565, "020000000002")
-        self.console = Peer(self.host_ip, 25575, "020000000002")
+        # The trigger does not run on the victim's machine: it talks to the console of the server.
+        self.operator_ip, self.console = "172.18.0.1", Peer("172.18.0.3", 25575, "020000000002")
         self.host = Peer(self.host_ip, 8080, "020000000002")
         self.pack = tiny_pack(faces)
         self.pack_sha1 = hashlib.sha1(self.pack).hexdigest()
@@ -234,8 +231,8 @@ class Scenario:
         self.marks = {}
         self.ports = iter(range(51000, 52000))
 
-    def dialogue(self, peer):
-        client = Peer(self.client_ip, next(self.ports), "020000000001")
+    def dialogue(self, peer, source_ip=None):
+        client = Peer(source_ip or self.client_ip, next(self.ports), "020000000001")
         return TcpDialogue(self.clock, self.writer, client, peer)
 
     def send(self, dialogue, to_server, packet_id, body):
@@ -248,7 +245,7 @@ class Scenario:
 
     def rcon_open(self):
         """The trigger authenticates to the server console; RCON is the control channel of stage 0."""
-        dialogue = self.dialogue(self.console)
+        dialogue = self.dialogue(self.console, self.operator_ip)
         dialogue.from_client(rcon_packet(1, 3, "labpass"))
         dialogue.from_server(rcon_packet(1, 0, ""))
         self.dialogues.append(dialogue)
@@ -299,7 +296,7 @@ class Scenario:
     def download(self):
         dialogue = self.dialogue(self.host)
         request = (f"GET /resource-pack.zip HTTP/1.1\r\nHost: {self.host_ip}:8080\r\n"
-                   f"User-Agent: Java/25.0.1\r\n\r\n").encode()
+                   f"User-Agent: Minecraft Java/26.3\r\n\r\n").encode()      # as the real 26.3 client sends it
         dialogue.from_client(request)
         self.marks["download"] = self.clock.now
         dialogue.from_server(http_response(self.pack))

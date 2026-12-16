@@ -106,7 +106,7 @@ class SimulatedOfflineCaptureTest(unittest.TestCase):
     def test_http_download(self):
         exchange = self.report["http"][0]
         self.assertEqual((exchange["method"], exchange["target"]), ("GET", "/resource-pack.zip"))
-        self.assertEqual((exchange["host"], exchange["user_agent"]), ("192.168.56.1:8080", "Java/25.0.1"))
+        self.assertEqual((exchange["host"], exchange["user_agent"]), ("192.168.56.1:8080", "Minecraft Java/26.3"))
         self.assertEqual((exchange["status"], exchange["content_type"], exchange["complete"]), (200, "application/zip", True))
         self.assertEqual((exchange["sha1"], exchange["sha256"]), (self.summary["pack_sha1"], self.summary["pack_sha256"]))
         archive = exchange["zip"]
@@ -124,7 +124,8 @@ class SimulatedOfflineCaptureTest(unittest.TestCase):
 
     def test_rcon_control_channel_without_the_password(self):
         control = self.report["rcon"][0]
-        self.assertEqual(control["server"], "192.168.56.1:25575")
+        self.assertEqual(control["server"], "172.18.0.3:25575")            # the console, reached from the operator host
+        self.assertEqual(control["client"], "172.18.0.1:51002")
         self.assertEqual((control["commands"], control["actionbar_commands"]), (40, 40))
         self.assertTrue(control["password_sent_in_clear"])
         self.assertNotIn("labpass", json.dumps(self.report))

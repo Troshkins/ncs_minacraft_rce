@@ -1,26 +1,28 @@
 # Output of: python3 tools/analyze_pcap.py captures/sim-delivery.pcap
 # Capture: SYNTHETIC, written by tools/simulate_delivery.py (no Minecraft software involved).
+# Values differ from run to run: the simulated pack carries the time of its creation.
 # Generated: 2026-12-16 with Python 3.14.10
 
 capture    1852 packets, 3 TCP conversations, 1.961 s, link type [1]
-rcon       192.168.56.20:51002 -> 192.168.56.1:25575: 1 authentication (password in clear), 288 commands, 288 actionbars
+rcon       172.18.0.1:51002 -> 172.18.0.3:25575: 1 authentication (password in clear), 288 commands, 288 actionbars
 minecraft  192.168.56.20:51000 -> 192.168.56.1:25565
            protocol 777 (26.3), intent login, player LabTester
            offline mode: no Encryption Request, the stream stays readable
            compression threshold 256
-           +0.004 s  Add Resource Pack (configuration): url http://192.168.56.1:8080/resource-pack.zip, sha1 beb3ad31e02127b44c2b826adebdeeedc8eb21e0, forced true
+           +0.004 s  Add Resource Pack (configuration): url http://192.168.56.1:8080/resource-pack.zip, sha1 8a62e85e1ba551653cf716c34e5fcc6f4d82054d, forced true
            +0.004 s  client answers: accepted
            +0.025 s  client answers: downloaded
            +0.025 s  client answers: loaded
            +0.029 s to +1.959 s: 288 Set Action Bar Text packets, 144 fonts (ctf:deferred-000 .. ctf:deferred-143)
            glyphs 'F' x144, 'A' x144
-http       192.168.56.20:51001 -> 192.168.56.1:8080: GET /resource-pack.zip (Host 192.168.56.1:8080, User-Agent Java/25.0.1)
+http       192.168.56.20:51001 -> 192.168.56.1:8080: GET /resource-pack.zip (Host 192.168.56.1:8080, User-Agent Minecraft Java/26.3)
            200 application/zip, 53895 bytes
-           sha1 beb3ad31e02127b44c2b826adebdeeedc8eb21e0
+           sha1 8a62e85e1ba551653cf716c34e5fcc6f4d82054d
            zip: Minecraft resource pack (pack.mcmeta inside the ZIP)
            zip: resource pack with 144 font files and 144 definitions
            zip: file names of the minecraft2shell pack (assets/ctf/font/deferred-NNN)
 correlation
-           +0.004 s server announces pack (beb3ad31e02127b44c2b826adebdeeedc8eb21e0)  ->  +0.005 s client downloads 53895 bytes: SHA-1 MATCH, 0.001 s later
+           +0.004 s server announces pack (8a62e85e1ba551653cf716c34e5fcc6f4d82054d)  ->  +0.005 s client downloads 53895 bytes: SHA-1 MATCH, 0.001 s later
 visibility
            Offline mode: the Minecraft stream is not encrypted; packets below the compression threshold are readable as they are, larger ones are zlib frames.
+# exit code: 0
