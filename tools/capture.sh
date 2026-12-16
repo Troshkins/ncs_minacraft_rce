@@ -17,7 +17,7 @@ PID_FILE="$CAPTURES/.capture.pid"
 NAME_FILE="$CAPTURES/.capture.name"
 
 env_value() {
-    grep -E "^$1=" "$ROOT/.env" 2>/dev/null | tail -n 1 | cut -d= -f2- | sed -E "s/^[\"']//; s/[\"']\$//"
+    { grep -E "^$1=" "$ROOT/.env" 2>/dev/null || true; } | tail -n 1 | cut -d= -f2- | sed -E "s/^[\"']//; s/[\"']\$//"
 }
 
 running_pid() {
