@@ -17,6 +17,7 @@ it only in this lab.
 | `lab/wine/run.py` | Runs the chain from one process: server, pack host, client under Wine, trigger, watch for Calculator |
 | `lab/wine/calc.c` | Stand-in for Windows Calculator, which Wine does not ship. It shows a message box with the name and the process ID of the process that started it |
 | `lab/wine/harness/` | `ftprobe.c` replays the FreeType calls of the client on the 144 fonts of the pack with the stock `freetype.dll` and logs every allocation; `analyze.py` builds and runs the replays; `notes.md` has the measurements (section 6) |
+| `lab/wine/harness/trace/` | Tracer for the game process itself: breakpoints on the allocation call sites of `freetype.dll`, attached with gdb while the pack is applied |
 
 What `run.py` starts:
 
@@ -82,8 +83,9 @@ xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX +render" \
     python3 lab/wine/run.py --pack resourcepack/www/resource-pack.zip --record demo.mp4
 ```
 
-Ports: 25565 (server), 25575 (RCON) and 8766 (pack host), all on `127.0.0.1`;
-one run per host at a time.
+Ports: 25565 (server), 25575 (RCON) and 8766 (pack host) by default, all on
+`127.0.0.1`. `--server-port`, `--rcon-port` and `--http-port` change them, so
+several runs fit on one host.
 
 | Option | Meaning |
 |--------|---------|
@@ -97,6 +99,7 @@ one run per host at a time.
 | `--join-timeout SECONDS` | how long to wait for the client (default 900) |
 | `--jvm-flags "..."` | JVM flags of the client (default: those of the upstream PoC) |
 | `--keep` | leave the server, the client and the pack host running |
+| `--server-port`, `--rcon-port`, `--http-port` | ports of the server, of RCON and of the pack host (default 25565, 25575, 8766) |
 
 The script prints one line per stage:
 
@@ -105,6 +108,7 @@ The script prints one line per stage:
 | `SERVER_READY` | the server is up |
 | `CLIENT_STARTED` | the client process is started |
 | `WELCOME_DISMISSED` | the first-run welcome of the game was clicked away |
+| `WELCOME_STILL_SHOWN after N clicks` | the welcome is still on screen; the click is repeated until the game continues |
 | `PACK_SERVED` | the client fetched the pack |
 | `CLIENT_JOINED` | the player joined the server |
 | `STOCK_CLIENT_PACK_READY` | the client reloaded its resources with the server pack |
@@ -142,6 +146,8 @@ Run of 2026-12-16, capture `lab-run1.pcap` of run `20261216-203614-b18c55`:
 | Trigger | phase F: 144 of 144 accepted (93 s); pause 15 s; phase A: 144 of 144 accepted (172 s); 288 `Set Action Bar Text` packets on 144 fonts in the capture |
 | User-Agent of the download | `Minecraft Java/26.3` |
 | Suricata 8.0.8 on the capture | 317 alerts: 1000201: 2, 1000202: 288, 1000203: 1, 1000204: 1, 1000205: 1, 1000206: 1, 1000207: 23; the pack is stored; one incident with all five stages; the stored pack is flagged by the inspector: `SUSPECT`, 144 of 144 fonts |
+| Actionbar with a visible benign twin (font size 24), run `20261216-225859-a3fa21` | the bar stays blank for the four fonts of the pack and shows a missing-glyph box for fonts that are not in the pack ([figure](examples/visible-actionbar.jpg)). The text is drawn with the blank space glyph of the first provider; the TrueType provider is still asked for the glyph, because the game looks past a glyph whose advance exceeds 32 px |
+| Heap of the client process, traced while the pack was applied (run `20261216-231956-e30e6d`) | 288 blocks of 832 bytes: 144 interpreter contexts and 144 point buffers. 271 of the 287 gaps between neighbouring blocks are multiples of 0x360; in 127 of 144 faces the point buffer follows its context at +0x360; no point buffer has a context 0x350 above it (`lab/wine/harness/trace/notes.md`) |
 | Native stage | not observed, see section 6 |
 
 The outputs are in `examples/lab-capture-analysis.txt` and
@@ -193,6 +199,15 @@ For the first eight faces, which the backend of the heap places, the result is
 a measurement rather than a proof: there the context lies far below the point
 buffer or, in a few faces of the replay with delays, above it, but never
 exactly 0x350 above it.
+
+The same spacing was measured in the client itself. A tracer on the
+allocation call sites of `freetype.dll` (`lab/wine/harness/trace/`) was
+attached to the game process while the pack was applied. It recorded 288
+blocks of 832 bytes, 144 interpreter contexts and 144 point buffers. Of the
+287 gaps between neighbouring blocks 271 are multiples of 0x360, and no point
+buffer has a context 0x350 above it. The trace covers the pack reload, in
+which the blocks of all 144 faces are allocated; the two trigger phases were
+not traced.
 
 So the native stage did not fire in any replay. Showing Calculator needs a
 Windows host, or the VM of [client-vm-setup.md](client-vm-setup.md). A variant

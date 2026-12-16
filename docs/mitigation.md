@@ -55,7 +55,7 @@ Each test uses the same lab. "Network" is what `tools/analyze_pcap.py` reports.
 | T2 | patched 26.3 | PoC pack, trigger | No code execution; the client stays in the game | the same stages 0-4: the network cannot tell success from failure | |
 | T3 | vulnerable 26.3 | Server Resource Packs: Disabled, `require-resource-pack=true` | No download; the player is disconnected | push without a following HTTP request; no actionbars | |
 | T4 | vulnerable 26.3 | prompt declined | as T3 | as T3 | |
-| T5 | vulnerable 26.3 | benign twin pack | The actionbar shows the characters; the client stays in the game | stages 0-4 with the SHA-1 of the twin pack | single-host lab under Wine: the twin pack was fetched and loaded and the server accepted all 144 actionbars of phase F; the client stayed in the game. Not run on Windows |
+| T5 | vulnerable 26.3 | benign twin pack | The actionbar is rendered, blank for the fonts of the pack: their first provider is a blank space glyph. The client stays in the game | stages 0-4 with the SHA-1 of the twin pack | single-host lab under Wine: the twin pack was fetched and loaded and the server accepted all 144 actionbars of phase F; with a visible twin font the bar stayed blank for the fonts of the pack and showed a missing-glyph box for other fonts; the client stayed in the game. Not run on Windows |
 
 The observations come from the single-host lab ([wine-lab.md](wine-lab.md)),
 where the client runs under Wine and the native stage of the exploit did not

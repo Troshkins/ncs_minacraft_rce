@@ -233,6 +233,17 @@ simulated wire format, the alert correlation and the CVSS calculation.
   protocol 777: the resource pack push, the answers of the client, 288
   actionbar packets on 144 fonts, and the download of 319,477 bytes with
   `SHA-1 MATCH` (`docs/examples/lab-capture-analysis.txt`).
+* The same client with a benign twin whose font renders at a visible size:
+  the actionbar stays blank for the fonts of the pack. The text is drawn with
+  the blank space glyph of the first provider, while the TrueType provider is
+  still asked for the glyph (`docs/examples/visible-actionbar.jpg`). A blank
+  bar is therefore the expected picture for this pack, not a sign that the
+  trigger failed.
+* The heap of the game process under Wine, traced on the allocation call
+  sites of `freetype.dll` while the pack was applied: 288 blocks of 832
+  bytes, 144 interpreter contexts and 144 point buffers; 271 of the 287 gaps
+  between neighbouring blocks are multiples of 0x360, and no point buffer has
+  an interpreter context 0x350 above it.
 * The same capture through Suricata 8.0.8: 317 alerts, alerts from all seven
   rules (2; 288; 1; 1; 1; 1; 23), the pack stored and flagged `SUSPECT` by
   the inspector, and one incident with all five stages
@@ -329,7 +340,7 @@ Details: `docs/mitigation.md`.
 | T2 | patched | PoC pack, trigger | no code execution; the same network stages as T1 | |
 | T3 | vulnerable | Server Resource Packs: Disabled | no download, the player is disconnected | |
 | T4 | vulnerable | prompt declined | as T3 | |
-| T5 | vulnerable | benign twin pack | actionbar characters appear, the client stays in the game | single-host lab: the twin pack was fetched and loaded, the server accepted all 144 actionbars of phase F, the client stayed in the game. Not run on Windows |
+| T5 | vulnerable | benign twin pack | the actionbar is rendered, blank for the fonts of the pack (their first provider is a blank space glyph); the client stays in the game | single-host lab: the twin pack was fetched and loaded and the server accepted all 144 actionbars of phase F; with a visible twin font the bar stayed blank for the fonts of the pack and showed a missing-glyph box for fonts that are not in the pack; the client stayed in the game. Not run on Windows |
 
 The rows without an observation need a Windows machine or the VM. T1 shows
 the limit of the single-host lab: the trace of a run without code execution

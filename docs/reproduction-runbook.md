@@ -103,7 +103,7 @@ Detailed in `mitigation.md`. Summary of the tests:
 | T2 | patched (stock 26.3) | PoC pack, trigger | no code execution, the client stays in the game; the capture shows the same network stages |
 | T3 | vulnerable | Server Resource Packs: Disabled, required pack | no download (no HTTP request in the capture), the player is disconnected |
 | T4 | vulnerable | prompt declined | as T3 |
-| T5 | vulnerable | benign twin pack | the characters appear in the action bar; the client stays in the game |
+| T5 | vulnerable | benign twin pack | the actionbar is rendered, blank for the fonts of the pack (their first provider is a blank space glyph); the client stays in the game |
 
 The blind spot of encryption has not been exercised with a real client yet.
 The synthetic capture of `make sim` shows it: the analyzer reports the stream
@@ -114,7 +114,8 @@ the Docker lab with `ONLINE_MODE=true` remains to be made.
 None of these tests has been run on a Windows machine yet. In the Wine lab
 with the vulnerable library: T1 gave no code execution, the client stayed in
 the game and the network stages were those of phase C; in T5 the twin pack was
-fetched and loaded and the server accepted all 144 actionbars of phase F
+fetched and loaded, the server accepted all 144 actionbars of phase F, and
+with a visible twin font the bar stayed blank for the fonts of the pack
 ([wine-lab.md](wine-lab.md), section 6). T2 to T4, and T1 and T5 on Windows,
 are open.
 
