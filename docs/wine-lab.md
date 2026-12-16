@@ -137,7 +137,7 @@ Run of 2026-12-16, capture `lab-run1.pcap` of run `20261216-203614-b18c55`:
 | Check | Result |
 |-------|--------|
 | Client | the Windows client 26.3 under Wine 11 with Mojang's Java runtime 25.0.5.1 and the stock `lwjgl-freetype:3.4.3`; `freetype.dll` SHA-256 `fcac5b5a...` |
-| Benign twin (4 faces), run `20261216-203208-c5c02fd` | pack fetched and reloaded; phase F: the server accepted 144 of 144 actionbars; the client stayed in the game |
+| Benign twin (4 faces), run `20261216-203208-5c02fd` | pack fetched and reloaded; phase F: the server accepted 144 of 144 actionbars; the client stayed in the game |
 | PoC pack delivered | `PACK_SERVED`, `STOCK_CLIENT_PACK_READY`; in the capture: the Add Resource Pack packet with URL and SHA-1, the client answers `accepted`, `downloaded`, `loaded`; HTTP `GET` of 319,477 bytes whose SHA-1 equals the announced hash |
 | Trigger | phase F: 144 of 144 accepted (93 s); pause 15 s; phase A: 144 of 144 accepted (172 s); 288 `Set Action Bar Text` packets on 144 fonts in the capture |
 | User-Agent of the download | `Minecraft Java/26.3` |
@@ -149,8 +149,8 @@ The outputs are in `examples/lab-capture-analysis.txt` and
 
 ## 6. Result of the native stage in the Wine lab
 
-The native stage does not occur under Wine 11. That was first seen in the
-client, in run `20261216-203614-b18c55`: the upstream pack was delivered and
+The native stage did not occur under Wine 11 in any run. It was first seen in
+the client, in run `20261216-203614-b18c55`: the upstream pack was delivered and
 both phases ran to the end (F 144 of 144, A 144 of 144), no `calc.exe` process
 appeared, and the client stayed in the game until the script stopped it
 (`POC_FAILURE`). It was then measured with the harness.
@@ -172,27 +172,32 @@ and records where the process heap puts the two objects:
 | faces created by 8 threads | 0 of 144 | 131 |
 | delays of the upstream sender | 0 of 139 found | 129 |
 
+One run per row: the last column moves by a few faces from run to run, the
+middle one did not.
+
 No replay started `calc.exe` or crashed, and every glyph load returned 0. The
 bytecode of the fonts does run: the F glyph grows the persistent storage to
-65,536 bytes, as the write-up describes. Three properties of the heap of Wine
-11 cause the placement:
+65,536 bytes, as the write-up describes. Two properties of the heap of Wine 11
+explain the result:
 
 * Low fragmentation heap blocks between 0x200 and 0x3ff bytes are rounded to
-  multiples of 0x20, so a block for 832 bytes is 0x360 bytes, not 0x350. The
-  lane at `P + 0x350` lies inside the block of `P` itself.
-* A size class below 0x400 moves to the low fragmentation heap as soon as more
-  than 16 of its blocks are alive at once. The pack keeps two per face, so it
-  happens while the 9th face loads.
-* The low fragmentation heap hands out the lowest free slot, and the context is
-  allocated before the point buffer of its face. The context therefore sits
-  below the buffer, 0x360 bytes away, and the sweep, which writes upwards from
-  `P`, cannot reach it.
+  multiples of 0x20, so a block for 832 bytes is 0x360 bytes, not 0x350. For
+  a point buffer that comes from the low fragmentation heap, the lane at
+  `P + 0x350` lies inside the block of `P` itself.
+* A size class below 0x400 moves to the low fragmentation heap once more than
+  16 of its blocks are alive at once, and never back. The pack keeps two per
+  face, so it happens while the 9th face loads: for 136 of the 144 faces the
+  first rule rules the placement out.
 
-Timing, threads and the history of the heap do not change this. Showing
-Calculator needs a Windows host, or the VM of
-[client-vm-setup.md](client-vm-setup.md). A variant of the exploit for the
-allocator of Wine would be a different exploit and is outside the scope of the
-course task.
+For the first eight faces, which the backend of the heap places, the result is
+a measurement rather than a proof: there the context lies far below the point
+buffer or, in a few faces of the replay with delays, above it, but never
+exactly 0x350 above it.
+
+So the native stage did not fire in any replay. Showing Calculator needs a
+Windows host, or the VM of [client-vm-setup.md](client-vm-setup.md). A variant
+of the exploit for the allocator of Wine would be a different exploit and is
+outside the scope of the course task.
 
 What the runs do show: the unmodified 26.3 client with the vulnerable library
 downloads the pack and applies it (the resource reload is in its log), and the

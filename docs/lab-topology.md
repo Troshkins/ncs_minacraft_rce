@@ -113,9 +113,9 @@ real server. Two things differ from the VM lab:
   interface, and the correlation cannot report the RCON stage separately for an
   operator host.
 * Wine is not Windows. Delivery and trigger ran as expected on the wire; the
-  native stage of the PoC cannot occur there: the heap of Wine places the
-  interpreter context below the point buffer, 0x360 bytes away instead of
-  0x350 above it ([wine-lab.md](wine-lab.md), section 6).
+  native stage of the PoC did not occur there: in every replay of the harness
+  the interpreter context never sat 0x350 above the point buffer, where the
+  sweep needs it ([wine-lab.md](wine-lab.md), section 6).
 
 Isolation in this form: the server, the pack host and RCON bind to
 `127.0.0.1` only; `lab/wine/prepare.py` needs the Internet once to download the

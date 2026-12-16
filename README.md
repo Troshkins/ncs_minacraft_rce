@@ -108,8 +108,8 @@ make wine-run ARGS="--record demo.mp4"      # about seven minutes with the PoC t
 Details, options and results are in `docs/wine-lab.md`. The chain was run this
 way with the benign twin and with the upstream pack: the capture and the
 sensor output are in `docs/examples/lab-capture-*.txt`. The native stage of the
-PoC cannot occur in this form: the harness of the lab measures why
-(`docs/wine-lab.md`, section 6).
+PoC did not occur in this form in any replay; the harness of the lab measures
+why (`docs/wine-lab.md`, section 6).
 
 ## Detection
 

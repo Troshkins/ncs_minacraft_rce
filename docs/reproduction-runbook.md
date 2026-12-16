@@ -105,9 +105,11 @@ Detailed in `mitigation.md`. Summary of the tests:
 | T4 | vulnerable | prompt declined | as T3 |
 | T5 | vulnerable | benign twin pack | the characters appear in the action bar; the client stays in the game |
 
-The blind spot of encryption is checked separately: with `ONLINE_MODE=true`
-the capture shows an encrypted stream and the sensor stays silent for stages 2
-and 4; the synthetic capture of step A4 shows the same on the analyzer.
+The blind spot of encryption has not been exercised with a real client yet.
+The synthetic capture of `make sim` shows it: the analyzer reports the stream
+as unreadable after the login start (`docs/examples/analyze-sim-online-mode.txt`),
+and the sensor raises no alert on `captures/sim-online-mode.pcap`. A run of
+the Docker lab with `ONLINE_MODE=true` remains to be made.
 
 None of these tests has been run on a Windows machine yet. In the Wine lab
 with the vulnerable library: T1 gave no code execution, the client stayed in

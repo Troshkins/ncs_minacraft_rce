@@ -33,7 +33,7 @@ The sections follow both outlines of the assignment:
 | Static triage of the PoC pack | done: 144 of 144 fonts flagged |
 | Rules with the real engine (Suricata 8.0.8) | done: configuration and rules accepted; the replay of the simulated capture alerts from all seven rules and raises an incident |
 | Chain with the real client 26.3 | done in the single-host lab (Wine): benign twin, delivery and trigger of the PoC pack, capture, analyzer, sensor |
-| Native stage of the PoC | not reproduced: it cannot occur under Wine, and the harness of the lab measures why (`docs/wine-lab.md`, section 6); needs a Windows machine |
+| Native stage of the PoC | not reproduced: it did not occur under Wine in any replay (144 faces), and the harness of the lab measures why (`docs/wine-lab.md`, section 6); needs a Windows machine |
 | Reproduction in the VM, mitigation tests on Windows | open: they need a Windows machine; the result tables state what was done in the single-host lab |
 | Demo video | to be recorded; the storyboard is `demo/demo-script.md`, with a variant for the single-host lab |
 
@@ -220,7 +220,7 @@ simulated wire format, the alert correlation and the CVSS calculation.
   and neither the push nor the actionbars are visible.
 * The rules with the real engine, Suricata 8.0.8: the configuration is
   accepted and all seven rules load. The replay of the simulated capture
-  alerts from all seven rules (2; 296; 1; 1; 1; 1; 5), stores the pack and
+  alerts from all seven rules (2; 295; 1; 1; 1; 1; 5), stores the pack and
   reports an incident for the client with four stages
   (`docs/examples/suricata-replay.txt`). This replay caught two mistakes that
   the unit tests could not: the rule for the download assumed a User-Agent
@@ -376,11 +376,12 @@ Difficulties met while preparing the project:
   trigger could be validated with the real client this way. The native stage
   did not occur under Wine, and a harness that replays the FreeType calls of
   the client on the 144 fonts of the pack measured why (`docs/wine-lab.md`,
-  section 6): Wine rounds heap blocks of that size to 0x360 bytes where the
-  exploit needs a spacing of 0x350, and its low fragmentation heap puts the
-  interpreter context below the point buffer, so the sweep of `Ins_SHZ` never
-  reaches it (0 of 144 faces in every replay). The reproduction of this step
-  remains open and needs a Windows machine.
+  section 6): for the 136 faces whose point buffer comes from the low
+  fragmentation heap of Wine, blocks of that size are 0x360 bytes, so the lane
+  at +0x350 lies inside the block of the buffer itself; in the other eight
+  faces the interpreter context was never exactly 0x350 above the buffer
+  either. It was 0 of 144 faces in every replay. The reproduction of this
+  step remains open and needs a Windows machine.
 * **Counts of the stream rules.** Rules 1000202 and 1000207 inspect a stream
   without an application layer parser, in stretches of about 2.5 KB. Their
   alert counts differ slightly between replays of the same capture and are not
@@ -420,9 +421,9 @@ In our lab the chain was reproduced up to the trigger with the unmodified
 the fonts of the pack reaches the client, and every stage up to that point is
 on the wire. The last step, the
 takeover of the process, was not reproduced: the build environment had no
-Windows machine, and under Wine the exploit cannot work as delivered; the
-harness of the single-host lab measures the reason. The description of this
-step follows the upstream write-up.
+Windows machine, and under Wine the exploit did not fire as delivered in any
+replay; the harness of the single-host lab measured why. The description of
+this step follows the upstream write-up.
 
 **Contemplations.**
 
