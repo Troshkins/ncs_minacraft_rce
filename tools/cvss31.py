@@ -76,9 +76,10 @@ def severity(score):
 
 def main(argv=None):
     vectors = sys.argv[1:] if argv is None else argv
-    if not vectors:
-        print(__doc__)
-        return 2
+    if vectors in ([], ["-h"], ["--help"]):
+        print(__doc__.strip())
+        print("example: python3 tools/cvss31.py CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:H  ->  7.5 (High)")
+        return 0 if vectors else 2
     status = 0
     for vector in vectors:
         try:

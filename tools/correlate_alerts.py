@@ -63,7 +63,8 @@ def read_alerts(path):
 
 
 def timestamp(event):
-    return datetime.fromisoformat(event["timestamp"])
+    # Suricata writes the zone offset without a colon (+0000); fromisoformat accepts that only from Python 3.11.
+    return datetime.fromisoformat(re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", event["timestamp"]))
 
 
 def classify(event, rules):

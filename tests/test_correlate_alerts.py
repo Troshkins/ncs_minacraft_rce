@@ -4,7 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -100,6 +100,11 @@ class CorrelateTest(unittest.TestCase):
         event["alert"]["metadata"] = {"chain_stage": "pack_push", "client_role": "dest"}
         hit = ca.classify(event, {})
         self.assertEqual((hit["victim"], hit["stage"]), (CLIENT, "pack_push"))
+
+    def test_timestamps_as_suricata_writes_them(self):
+        event = alert(0, PUSH, OPERATOR, CLIENT)
+        event["timestamp"] = "2026-12-16T19:30:01.123456+0000"
+        self.assertEqual(ca.timestamp(event), T0.replace(second=1, microsecond=123456, tzinfo=timezone.utc))
 
 
 class MainTest(unittest.TestCase):
