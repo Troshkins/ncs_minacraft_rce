@@ -1,0 +1,71 @@
+# Mitigation and how to verify it
+
+## 1. The fix
+
+The root cause is fixed in FreeType by commit
+[`1803559c`](https://github.com/freetype/freetype/commit/1803559c4ee407d0bcbf2a67dbe96690cee869d2),
+"(Ins_SHZ): Fix the range limit", first released in FreeType 2.15.0. There is
+no 2.14.x maintenance release with the fix.
+
+Mojang shipped it to players through the launcher metadata: version 26.3 now
+resolves `lwjgl-freetype` to `3.4.3-mojang-2.15.0`, a rebuilt library with the
+patched FreeType. Players are protected when
+
+* they start the game through the official launcher and
+* the launcher was allowed to update its libraries since that change.
+
+The metadata of 26.1, 26.2 and 26.4 points to rebuilt libraries as well
+(`3.4.1-mojang-2.15.0.3` and `3.4.3-mojang-2.15.0`). Older versions that
+already use FreeType through `lwjgl-freetype` (1.20.5 to 1.21.11) still list
+the stock `lwjgl-freetype:3.3.3` in their metadata, as read on 2026-12-16.
+Whether the PoC works on those versions was not tested here.
+
+## 2. What a player can do
+
+| # | Measure | Effect | Limit |
+|---|---------|--------|-------|
+| M1 | Update: let the official launcher update the libraries of 26.3, or play a current release | The vulnerable parser is replaced | Only for versions whose metadata Mojang updated |
+| M2 | Options > Online Options > **Server Resource Packs: Disabled** | The game does not download a server pack | A server can only ship its pack with the player's consent. Since 1.20.3 a server that requires its pack no longer overrides this setting; the expected outcome is then a disconnect (test T3, to confirm in the lab) |
+| M3 | Do not accept resource packs of unknown servers | The malicious font never reaches the client | Relies on attention: the prompt looks like any other pack prompt |
+| M4 | Do not pre-trust unknown servers in the server list | The consent prompt is not skipped | The upstream PoC uses a pre-trusted server entry to avoid the prompt |
+| M5 | Unofficial client patch ([`sunrisemc-tw/minecraft2shell-fix`](https://github.com/sunrisemc-tw/minecraft2shell-fix)): loads fonts with `FT_LOAD_NO_HINTING` | The hinting program that carries the exploit does not run | Third-party code injected into the game; changes glyph rendering; not verified by this project |
+| M6 | Run the game as a standard user and restrict child processes of the game process (AppLocker, WDAC or an EDR rule) | Limits what an exploit can do after code execution | Does not prevent the exploit |
+
+M2 and M3 address the delivery, M1 and M5 the vulnerable code itself.
+
+## 3. What server operators and defenders can do
+
+* Server operators: none of the measures on the server side protects clients;
+  the attack needs only a server address. A server must not push packs that it
+  did not check, and it should not require a pack unless it is needed.
+* Network detection: `suricata/rules/ncs-minecraft.rules` with
+  `tools/correlate_alerts.py` (see `detection.md`). It works for clear-text
+  streams and plain HTTP downloads and is blind against online-mode servers and
+  HTTPS, so it is an addition to host telemetry, not a replacement.
+* Host telemetry: a process started by the game process (`javaw.exe` starting
+  `calc.exe`, `cmd.exe`, PowerShell) is the most direct sign of success.
+
+## 4. Verification matrix
+
+Each test uses the same lab. "Network" is what `tools/analyze_pcap.py` reports.
+
+| Test | Client | Setting | Expected result | Expected network evidence | Observed |
+|------|--------|---------|-----------------|---------------------------|----------|
+| T1 | vulnerable 26.3 | PoC pack, trigger | Code execution: Calculator opens, the client exits | stages 0-4, pack SHA-1 `f2e28593...` | |
+| T2 | patched 26.3 | PoC pack, trigger | No code execution; the client stays in the game | the same stages 0-4: the network cannot tell success from failure | |
+| T3 | vulnerable 26.3 | Server Resource Packs: Disabled, `require-resource-pack=true` | No download; the player is disconnected | push without a following HTTP request; no actionbars | |
+| T4 | vulnerable 26.3 | prompt declined | as T3 | as T3 | |
+| T5 | vulnerable 26.3 | benign twin pack | The actionbar shows the characters; the client stays in the game | stages 0-4 with the SHA-1 of the twin pack | |
+
+For T2 compare the two `freetype.dll` hashes first (`client-vm-setup.md`,
+section 6): the test is meaningful only if the patched client really runs the
+other build.
+
+## 5. Why the network trace of T1 and T2 looks the same
+
+The exploit is carried out inside the client: the font is parsed and the
+hinting program runs after the pack has been downloaded. Nothing of that
+crosses the network. A sensor can show that a pack was delivered and that the
+server made the client use its fonts; whether the exploit succeeded is visible
+only on the host. That is the central limitation of network detection for this
+attack and the reason to combine it with process telemetry.
