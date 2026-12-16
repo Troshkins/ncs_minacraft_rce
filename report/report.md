@@ -29,10 +29,13 @@ The sections follow both outlines of the assignment:
 | Part | State |
 |------|-------|
 | Vulnerability analysis from primary sources | done, section 4 and `docs/vulnerability-analysis.md` |
-| Lab, pack tooling, trigger, capture, analyzer, rules, correlation | implemented, 93 automated tests pass |
+| Lab, pack tooling, trigger, capture, analyzer, rules, correlation | implemented, 94 automated tests pass |
 | Static triage of the PoC pack | done: 144 of 144 fonts flagged |
-| Suricata configuration test and replay of the simulated capture | prepared (`make ids-test`), to be run on the Docker host |
-| Reproduction in the VM, real captures, mitigation tests, demo video | to be run by the team; the result tables have empty "Observed" columns |
+| Rules with the real engine (Suricata 8.0.8) | done: configuration and rules accepted; the replay of the simulated capture alerts from all seven rules and raises an incident |
+| Chain with the real client 26.3 | done in the single-host lab (Wine): benign twin, delivery and trigger of the PoC pack, capture, analyzer, sensor |
+| Native stage of the PoC | not reproduced: it cannot occur under Wine, and the harness of the lab measures why (`docs/wine-lab.md`, section 6); needs a Windows machine |
+| Reproduction in the VM, mitigation tests on Windows | open: they need a Windows machine; the result tables state what was done in the single-host lab |
+| Demo video | to be recorded; the storyboard is `demo/demo-script.md`, with a variant for the single-host lab |
 
 ## 1. Goal and tasks
 
@@ -68,10 +71,15 @@ mitigation and verify it.
    before the lab exists.
 5. **Reproduce, detect, mitigate, verify.** Run the chain in the VM with the
    sensor recording, then repeat it against the patched client and with the
-   mitigations of a player, and compare.
+   mitigations of a player, and compare. So far the chain was run in the
+   single-host lab; the run in the VM and the comparison with the patched
+   client are open.
 
 The lab consists of a Docker host (Linux) and a Windows VM connected by a
-host-only network: `docs/lab-topology.md`.
+host-only network: `docs/lab-topology.md`. A second form of the lab runs the
+Windows client under Wine on the Linux host itself, with the server and the
+pack host next to it (`docs/wine-lab.md`). It was used where no Windows machine
+was available.
 
 ```
 trigger (RCON) ──> Minecraft server 26.3 (container) ──pack push, actionbars──> client 26.3 (Windows VM)
@@ -158,9 +166,10 @@ variants and is made for one exact FreeType build.
 |-----------|-------|---------|
 | Minecraft server 26.3 | container | vanilla jar from Mojang, checked against the SHA-1 of the version manifest; runs as an unprivileged user; RCON enabled; `require-resource-pack=true` |
 | Resource pack host | container | nginx serving only `/resource-pack.zip` over HTTP |
-| Suricata 7.0.14 | container, host network | local rule set, files stored, `eve.json` and `fast.log` |
+| Suricata 8.0.8 | container, host network; image `ncs/suricata:8.0` (Alpine 3.24 package). In the single-host lab: the Suricata package of the host | local rule set, files stored, `eve.json` and `fast.log` |
 | Trigger | Docker host | `tools/trigger.py`, the actionbar sequence over RCON |
 | Client 26.3 | Windows VM, host-only network | vulnerable instance with the stock `lwjgl-freetype:3.4.3`, and the patched stock installation as reference |
+| Single-host lab (Wine) | Linux host, everything on `127.0.0.1` | the Windows client 26.3 under Wine 11 on a virtual display with OpenGL in software; server and pack host on the same host; `lab/wine/prepare.py` downloads and verifies the files of the client and pins the vulnerable library |
 
 Steps: `make env` and edit `.env`; `make benign` or `make poc` to stage a pack;
 `make up` to start the lab. The client is prepared as described in
@@ -184,8 +193,10 @@ SHA-256 before the test.
 | `suricata/rules/ncs-minecraft.rules` | Seven rules for the visible stages, with stage metadata |
 | `tools/correlate_alerts.py` | Groups alerts by client and raises an incident when stages add up |
 | `tools/cvss31.py` | Base score of a CVSS v3.1 vector |
+| `lab/wine/prepare.py` | Single-host lab: downloads and verifies the files of the Windows client 26.3 and pins the vulnerable library |
+| `lab/wine/run.py` | Single-host lab: server, pack host, client under Wine, trigger and the watch for Calculator, in one run |
 
-**Tests.** `make test` runs 93 unit tests. They cover the checksum handling of
+**Tests.** `make test` runs 94 unit tests. They cover the checksum handling of
 the pack staging, the layout of the benign twin, the bytecode scanner of the
 inspector, the RCON client against a simulated server, the reassembly of TCP
 streams (retransmissions, gaps, cut packets), both capture file formats, the
@@ -207,9 +218,29 @@ simulated wire format, the alert correlation and the CVSS calculation.
 * The same chain in online mode (`docs/examples/analyze-sim-online-mode.txt`):
   after the encryption request 8,334 bytes in both directions are unreadable
   and neither the push nor the actionbars are visible.
+* The rules with the real engine, Suricata 8.0.8: the configuration is
+  accepted and all seven rules load. The replay of the simulated capture
+  alerts from all seven rules (2; 296; 1; 1; 1; 1; 5), stores the pack and
+  reports an incident for the client with four stages
+  (`docs/examples/suricata-replay.txt`). This replay caught two mistakes that
+  the unit tests could not: the rule for the download assumed a User-Agent
+  that the real client does not send, and the simulated TCP handshake carried
+  wrong acknowledgement numbers, so the engine never saw established flows.
+  Both were corrected, and the real client confirmed the User-Agent.
+* The real client 26.3 in the single-host lab (`docs/wine-lab.md`), with the
+  upstream pack: the pack is fetched and loaded, phase F and phase A are
+  accepted for all 144 faces. The analyzer reads the capture of the real
+  protocol 777: the resource pack push, the answers of the client, 288
+  actionbar packets on 144 fonts, and the download of 319,477 bytes with
+  `SHA-1 MATCH` (`docs/examples/lab-capture-analysis.txt`).
+* The same capture through Suricata 8.0.8: 317 alerts, alerts from all seven
+  rules (2; 288; 1; 1; 1; 1; 23), the pack stored and flagged `SUSPECT` by
+  the inspector, and one incident with all five stages
+  (`docs/examples/lab-capture-suricata.txt`).
 
-These captures are synthetic. They show that the tooling decodes the wire
-format; they are not evidence of a real run.
+The first three results come from synthetic captures: they show that the
+tooling decodes the wire format. The last three come from the real engine and
+from the real client.
 
 ## 7. Exploit steps and observation of defense mechanisms
 
@@ -219,12 +250,16 @@ The full procedure with commands is `docs/reproduction-runbook.md`. Summary:
 |------|--------|----------|----------|
 | 1 | Stage the PoC pack: `make poc` | SHA-1 `f2e28593...` verified, configuration rendered | |
 | 2 | Start capture and lab: `tools/capture.sh start`, `make up` | server, pack host and sensor run | |
-| 3 | Verify the client: SHA-256 of `freetype.dll` | `fcac5b5a...`, the vulnerable build | |
-| 4 | Join the server from the VM, accept the pack prompt | the pack is downloaded and applied | |
-| 5 | `make trigger` | phase F: 144 actionbars accepted; pause; phase A | |
-| 6 | Watch the VM | in phase A the game exits and Calculator opens | |
-| 7 | `tools/capture.sh stop`, `make analyze` | stages 0–4 on the wire, `SHA-1 MATCH` | |
-| 8 | `make correlate`, `fast.log`, file store | incident with four stages; the stored pack is flagged by the inspector | |
+| 3 | Verify the client: SHA-256 of `freetype.dll` | `fcac5b5a...`, the vulnerable build | `fcac5b5a...` in the single-host lab; the preparation script stops on any other build |
+| 4 | Join the server from the VM, accept the pack prompt | the pack is downloaded and applied | single-host lab: pack fetched, client joined, resources reloaded with the pack |
+| 5 | `make trigger` | phase F: 144 actionbars accepted; pause; phase A | 144 of 144 accepted in phase F (93 s) and in phase A (172 s), pause 15 s |
+| 6 | Watch the VM | in phase A the game exits and Calculator opens | **not observed in the single-host lab:** no Calculator, the client stayed in the game (Wine). Open for the VM |
+| 7 | `tools/capture.sh stop`, `make analyze` | stages 0–4 on the wire, `SHA-1 MATCH` | as expected, with the PoC hash |
+| 8 | `make correlate`, `fast.log`, file store | incident with four stages; the stored pack is flagged by the inspector | incident with all five stages, because the operator and the client share one address in this lab; stored pack: `SUSPECT`, 144 of 144 fonts |
+
+The column *Observed* holds the results of the single-host lab
+(`docs/wine-lab.md`), steps W1 to W8 of the runbook. The run in the Windows VM
+has not been made.
 
 ## 8. Network traffic: analysis and IDS detection
 
@@ -246,7 +281,8 @@ structure (1000203), the HTTP fetch (1000204) and the transfer of a resource
 pack, plain and with TrueType fonts (1000205, 1000206), and a burst of text
 packets that name pack fonts (1000207). The two transfer rules store the pack
 for offline inspection. `tools/correlate_alerts.py` raises an incident when at
-least three stages are seen for one client within 300 seconds.
+least three stages are seen for one client within 300 seconds. The sensor
+image runs Suricata 8.0.8, the package of Alpine 3.24.
 
 **Limitations.**
 
@@ -254,9 +290,11 @@ least three stages are seen for one client within 300 seconds.
   push and the trigger are invisible. A sensor then depends on the download of
   the pack.
 * With HTTPS the pack content is invisible.
-* Whether the exploit succeeded never shows on the network. The traces of a
-  successful and of a failed exploit are identical, as the verification matrix
-  shows. Host telemetry is required: a process started by the game process.
+* Whether the exploit succeeded never shows on the network. Nothing of the
+  last step crosses it, so the traces of a successful and of a failed exploit
+  are identical: the capture of the run in which nothing happened contains
+  every stage. Host telemetry is required: a process started by the game
+  process.
 * Legitimate packs with fonts and servers that use pack fonts for icons
   resemble the indicators. Single packets are weak evidence; the correlation of
   stages is what makes the rules useful.
@@ -265,11 +303,12 @@ least three stages are seen for one client within 300 seconds.
 
 | Check | Result |
 |-------|--------|
-| Rules well formed; patterns match the simulated wire format as intended | automated tests pass |
-| Suricata accepts the rules and the configuration (`make ids-test`) | |
-| Alerts on the replay of the simulated capture | |
-| Alerts and incident on a real capture of the lab | |
-| User-Agent of the real pack download (rule 1000204 assumes `Java/`) | |
+| Rules well formed; patterns match the simulated wire format as intended | 94 automated tests pass |
+| Suricata accepts the rules and the configuration | yes with Suricata 8.0.8: 7 rules loaded, 0 failed. The same test in the sensor container (`make ids-test`) still needs the Docker host |
+| Alerts on the replay of the simulated capture | alerts from all seven rules, the pack stored, one incident with four stages (`make ids-local`) |
+| Alerts and incident on a real capture of the lab | yes, on the capture of the single-host lab: 317 alerts from all seven rules, the PoC pack stored, one incident with all five stages |
+| User-Agent of the real pack download | `Minecraft Java/26.3`; the rule assumed `Java/` and was corrected |
+| Alert counts of rules 1000202 and 1000207 between replays | not stable: 288 to 293 and 20 to 23 alerts on three replays of the same capture. Both rules inspect the stream in stretches of about 2.5 KB; the analyzer gives the packet counts |
 
 ## 9. Mitigation and verification
 
@@ -286,11 +325,16 @@ Details: `docs/mitigation.md`.
 
 | Test | Client | Setting | Expected | Observed |
 |------|--------|---------|----------|----------|
-| T1 | vulnerable | PoC pack, trigger | code execution, Calculator, client exits | |
+| T1 | vulnerable | PoC pack, trigger | code execution, Calculator, client exits | single-host lab (Wine): no code execution, no Calculator, the client stayed in the game; the network stages were those of the capture `lab-run1.pcap`. Not run on Windows |
 | T2 | patched | PoC pack, trigger | no code execution; the same network stages as T1 | |
 | T3 | vulnerable | Server Resource Packs: Disabled | no download, the player is disconnected | |
 | T4 | vulnerable | prompt declined | as T3 | |
-| T5 | vulnerable | benign twin pack | actionbar characters appear, the client stays in the game | |
+| T5 | vulnerable | benign twin pack | actionbar characters appear, the client stays in the game | single-host lab: the twin pack was fetched and loaded, the server accepted all 144 actionbars of phase F, the client stayed in the game. Not run on Windows |
+
+The rows without an observation need a Windows machine or the VM. T1 shows
+the limit of the single-host lab: the trace of a run without code execution
+contains all the network stages, which is what section 8 states about a
+successful exploit as well.
 
 ## 10. Difficulties faced
 
@@ -312,16 +356,38 @@ Difficulties met while preparing the project:
   wire. The lab runs in offline mode to make the stages observable, which had
   to be stated clearly to avoid overrating what the sensor sees.
 * **Testing without the lab.** The development environment had no Minecraft
-  client and no Suricata. The wire format is generated by a simulator and the
-  patterns are tested against it; the replay through the real engine and the
-  run in the VM are still open.
+  client and no Suricata at first. The wire format is generated by a simulator
+  and the patterns are tested against it. The replay through the real engine
+  then caught two mistakes that the unit tests could not: the rule for the
+  download assumed a User-Agent that the real client does not send, and the
+  simulated TCP handshake carried wrong acknowledgement numbers, so the engine
+  never saw established flows. The capture of the real client confirmed the
+  corrected rule.
+* **A new major version of the sensor.** The Alpine 3.24 package brings
+  Suricata 8.0.8. Two settings of the configuration differ from 7.0: the event
+  type for files is called `files` (the old name `fileinfo` is rejected) and
+  the file store is an output module. The sensor image is `ncs/suricata:8.0`.
+* **No Windows machine for the reproduction.** The build environment had
+  neither a Windows host nor the possibility to run a Windows VM. The Windows
+  client therefore runs under Wine in the single-host lab
+  (`docs/wine-lab.md`). That needed the complete set of assets of the client,
+  a click on the first-run welcome of the game and a newer Java 25 runtime than
+  the one of the upstream PoC (Mojang no longer offers 25.0.1). Delivery and
+  trigger could be validated with the real client this way. The native stage
+  did not occur under Wine, and a harness that replays the FreeType calls of
+  the client on the 144 fonts of the pack measured why (`docs/wine-lab.md`,
+  section 6): Wine rounds heap blocks of that size to 0x360 bytes where the
+  exploit needs a spacing of 0x350, and its low fragmentation heap puts the
+  interpreter context below the point buffer, so the sweep of `Ins_SHZ` never
+  reaches it (0 of 144 faces in every replay). The reproduction of this step
+  remains open and needs a Windows machine.
+* **Counts of the stream rules.** Rules 1000202 and 1000207 inspect a stream
+  without an application layer parser, in stretches of about 2.5 KB. Their
+  alert counts differ slightly between replays of the same capture and are not
+  packet counts; the counts of the analyzer are the reference.
 
-Difficulties of the lab run, to be completed by the team after the
-reproduction:
-
-> *To add:* outcome of the reproduction on the vulnerable client (success,
-> crash, no effect), behaviour of the launcher with the pinned instance,
-> rendering of the client in the VM, and everything that needed a workaround.
+Still open: the reproduction on a Windows machine or in the VM (phase C of the
+runbook) and the mitigation tests T2 to T5.
 
 ## 11. New skills acquired
 
@@ -349,6 +415,15 @@ and it had a precedent in the same function sixteen years earlier. The fix
 exists, Mojang delivers it through the launcher, and players are protected as
 soon as their installation has the rebuilt library.
 
+In our lab the chain was reproduced up to the trigger with the unmodified
+26.3 client: the pack is delivered and applied, the actionbar text that names
+the fonts of the pack reaches the client, and every stage up to that point is
+on the wire. The last step, the
+takeover of the process, was not reproduced: the build environment had no
+Windows machine, and under Wine the exploit cannot work as delivered; the
+harness of the single-host lab measures the reason. The description of this
+step follows the upstream write-up.
+
 **Contemplations.**
 
 * *The gap between the library and the game.* The fix was committed to FreeType
@@ -369,7 +444,8 @@ soon as their installation has the rebuilt library.
 * *Working with a public exploit.* The approval asked for understanding and
   detection rather than a weaponised exploit. The project therefore references
   the upstream pack by commit and hash instead of copying it, and builds every
-  stage with a benign twin first.
+  stage with a benign twin first. The pack itself was not changed: in the lab
+  it was served as published, and nothing was added to it.
 
 **Judgment.** We rate the vulnerability 7.5 (High), 8.1 without the consent
 prompt. The fragility of the public exploit lowers the likelihood, not the
@@ -384,13 +460,15 @@ packs is the second line for those who cannot update.
 |---------|---------|
 | Unit tests | `make test` |
 | Synthetic captures | `make sim`, then `python3 tools/analyze_pcap.py captures/sim-delivery.pcap` |
-| Rules through Suricata | `make ids-test` |
+| Rules through Suricata, the package of the host | `make ids-local` (with `REPLAY=path` for another capture) |
+| Rules through Suricata in the sensor container | `make ids-test` |
 | Lab configuration | `make env`, edit `.env`, `make benign` or `make poc` |
 | Start, state, stop | `make up`, `make ps`, `make down` |
 | Capture | `tools/capture.sh start`, `tools/capture.sh stop` |
 | Trigger | `make trigger` |
 | Analysis | `make analyze`, `make correlate` |
 | Pack inspection | `make inspect` |
+| Single-host lab | `make wine-prepare`, then `make wine-run ARGS="--record demo.mp4"`; details in `docs/wine-lab.md` |
 
 ## Appendix B: references
 
