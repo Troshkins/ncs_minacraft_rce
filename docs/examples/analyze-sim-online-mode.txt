@@ -1,0 +1,12 @@
+# Output of: python3 tools/analyze_pcap.py captures/sim-online-mode.pcap
+# Capture: SYNTHETIC (tools/simulate_delivery.py --online-mode), AES-CFB8 replaced by random bytes.
+# Generated: 2026-12-16
+
+capture    62 packets, 1 TCP conversations, 0.493 s, link type [1]
+minecraft  192.168.56.20:51000 -> 192.168.56.1:25565
+           protocol 777 (26.3), intent login, player LabTester
+           online mode: Encryption Request seen (public key 294 bytes)
+           compression threshold None
+           unreadable (encrypted): {'server': 6039, 'client': 2295} bytes
+visibility
+           192.168.56.20:51000: online mode, 2295 bytes to the server and 6039 bytes from the server after the login start are AES encrypted. The resource pack push and the actionbar packets are invisible to a network sensor.

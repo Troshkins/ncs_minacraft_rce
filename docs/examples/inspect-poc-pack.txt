@@ -1,0 +1,15 @@
+# Output of: python3 tools/inspect_pack.py resource-pack.zip
+# Input: the upstream PoC pack (bikini/minecraft2shell at f4264aa0), read as data only.
+# Generated: 2026-12-16
+
+pack      resource-pack.zip (319477 bytes)
+sha1      f2e2859318152e32fc331d2291c2ec40ffb3c372
+sha256    8ac18bc8b888cd1861f5c31f66b36df89f3040ebd45c81424f91c9c41b09da01
+mcmeta    {"description": "Deferred C104 144-face self-adjacent pulse", "min_format": 97, "max_format": 97}
+entries   289 (font definitions 144, font files 144)
+namespaces ctf
+font files referenced by definitions: 144, missing: 0
+fonts     144 distinct contents, 1 distinct sizes, 144 with a font program, 144 with IDEF
+anomalies high 144, medium 0, low 0
+VERDICT   SUSPECT: IDEF redefines a defined point/zone instruction in 144 of 144 fonts with a font program (0x36 SHZ[rp2])
+# exit code: 1 (SUSPECT)
