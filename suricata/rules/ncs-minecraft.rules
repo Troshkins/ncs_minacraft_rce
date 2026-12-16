@@ -1,0 +1,39 @@
+# ncs-minecraft.rules
+# Detection of the minecraft2shell delivery chain (Minecraft client RCE through a
+# server resource pack). Each rule carries two metadata fields that
+# tools/correlate_alerts.py uses to raise one incident per Minecraft client:
+#
+#   chain_stage  rcon_control | pack_push | pack_fetch | pack_transfer | actionbar_font
+#   client_role  which side of the alert is the Minecraft client: src or dest
+#
+# What a network sensor can and cannot see is explained in docs/detection.md.
+
+# --- stage 0: the operator drives the server console ----------------------------------------
+# RCON is plain TCP with a clear-text password. Header: length, request id, type (little-endian).
+
+alert tcp any any -> any [25575] (msg:"NCS-MC stage 0: RCON login to a Minecraft server console, password in clear"; flow:established,to_server; content:"|03 00 00 00|"; offset:8; depth:4; content:"|00 00|"; endswith; classtype:policy-violation; sid:1000201; rev:1; metadata:chain_stage rcon_control, client_role src;)
+
+alert tcp any any -> any [25575] (msg:"NCS-MC stage 0: console command sends actionbar text that names a resource pack font"; flow:established,to_server; content:"|02 00 00 00|title "; offset:8; depth:10; content:"actionbar {"; distance:0; content:"|22|font|22|:"; distance:0; content:!"minecraft:"; distance:0; within:10; classtype:trojan-activity; sid:1000202; rev:1; metadata:chain_stage rcon_control, client_role src;)
+
+# --- stage 2: the server announces the resource pack (readable only in a clear-text stream) ---
+# Add Resource Pack: UUID (16 bytes), URL, SHA-1 hash, forced flag, prompt flag. The packet id is
+# 0x09 in the configuration state and 0x52 in play for Minecraft 26.1-26.3, 0x07 in older releases.
+
+alert tcp any any -> any any (msg:"NCS-MC stage 2: Minecraft server pushes a resource pack URL in a clear-text stream"; flow:established,to_client; app-layer-protocol:!http; pcre:"/(?:\x09|\x52|\x07)[\x00-\xff]{16}(?:[\x01-\x7f]|[\x80-\xff][\x01-\x7f]|[\x80-\xff]{2}[\x01-\x7f])https?:\/\/[\x21-\x7e]{3,1024}?(?:\x28[0-9a-f]{40})?[\x00\x01][\x00\x01]/"; classtype:trojan-activity; sid:1000203; rev:1; metadata:chain_stage pack_push, client_role dest;)
+
+# --- stage 3: the client fetches the pack ----------------------------------------------------
+# The game downloads the pack with a plain HTTP GET (hypothesis to confirm from a real capture:
+# the User-Agent starts with "Java/"). The rules on the response body do not depend on it.
+
+alert http any any -> any any (msg:"NCS-MC stage 3: Java client fetches a ZIP that could be a resource pack over HTTP"; flow:established,to_server; http.method; content:"GET"; http.uri; content:".zip"; endswith; http.user_agent; content:"Java/"; startswith; classtype:policy-violation; sid:1000204; rev:1; metadata:chain_stage pack_fetch, client_role src;)
+
+alert http any any -> any any (msg:"NCS-MC stage 3: Minecraft resource pack delivered over HTTP"; flow:established,to_client; file.data; content:"PK|03 04|"; offset:0; depth:4; file.data; content:"pack.mcmeta"; distance:0; filestore; classtype:policy-violation; sid:1000205; rev:1; metadata:chain_stage pack_transfer, client_role dest;)
+
+alert http any any -> any any (msg:"NCS-MC stage 3: resource pack with TrueType font files delivered over HTTP, minecraft2shell file layout"; flow:established,to_client; file.data; content:"PK|03 04|"; offset:0; depth:4; file.data; content:"pack.mcmeta"; distance:0; file.data; content:"/font/"; distance:0; file.data; content:".ttf"; distance:0; filestore; classtype:trojan-activity; sid:1000206; rev:1; metadata:chain_stage pack_transfer, client_role dest;)
+
+# --- stage 4: the server makes the client render the pack's fonts ----------------------------
+# Text components travel as NBT: a string tag is 0x08, name length, name, value length, value.
+# Vanilla text only names fonts of the minecraft namespace; a pack font is named by the server.
+# One actionbar is unremarkable, a burst is the trigger of the exploit.
+
+alert tcp any any -> any any (msg:"NCS-MC stage 4: burst of Minecraft text packets renders resource pack fonts"; flow:established,to_client; app-layer-protocol:!http; content:"|08 00 04|font|00|"; content:!"minecraft:"; distance:1; within:10; detection_filter:track by_dst, count 10, seconds 60; classtype:trojan-activity; sid:1000207; rev:1; metadata:chain_stage actionbar_font, client_role dest;)

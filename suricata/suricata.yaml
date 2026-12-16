@@ -1,0 +1,69 @@
+%YAML 1.1
+---
+# Minimal configuration for the lab sensor: capture one interface or replay a
+# pcap, run the local rule set and write eve.json, fast.log and extracted files.
+# Paths follow the layout of the Alpine suricata package.
+
+vars:
+  address-groups:
+    HOME_NET: "[192.168.0.0/16,10.0.0.0/8,172.16.0.0/12]"
+    EXTERNAL_NET: "!$HOME_NET"
+  port-groups:
+    HTTP_PORTS: "80,8080"
+
+default-log-dir: /var/log/suricata/
+default-rule-path: /etc/suricata/rules/
+
+rule-files:
+  - ncs-minecraft.rules
+
+classification-file: /etc/suricata/classification.config
+reference-config-file: /etc/suricata/reference.config
+
+stats:
+  enabled: no
+
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: eve.json
+      types:
+        - alert:
+            payload: yes
+            payload-printable: yes
+            packet: yes
+            metadata: yes
+        - http:
+            extended: yes
+        - fileinfo:
+            force-magic: yes
+        - flow
+  - fast:
+      enabled: yes
+      filename: fast.log
+
+# Keep whole files extracted by rules with "filestore" (stream-depth 0 = no limit).
+file-store:
+  version: 2
+  stream-depth: 0
+
+af-packet:
+  - interface: eth0
+    cluster-id: 99
+    cluster-type: cluster_flow
+    defrag: yes
+
+pcap:
+  - interface: eth0
+
+app-layer:
+  protocols:
+    http:
+      enabled: yes
+      libhtp:
+        default-config:
+          request-body-limit: 0
+          response-body-limit: 0
+    tls:
+      enabled: yes
