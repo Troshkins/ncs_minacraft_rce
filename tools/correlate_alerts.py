@@ -72,7 +72,9 @@ def classify(event, rules):
     alert = event.get("alert", {})
     sid = alert.get("signature_id")
     rule = rules.get(sid) or {}
-    metadata = alert.get("metadata") or {}
+    # Suricata logs each metadata value as a list; with more than one value the rule file decides.
+    metadata = {key: value[0] if isinstance(value, list) and value else value
+                for key, value in (alert.get("metadata") or {}).items()}
     stage = rule.get("stage") or metadata.get("chain_stage")
     role = rule.get("client_role") or metadata.get("client_role")
     if not stage or role not in ("src", "dest"):

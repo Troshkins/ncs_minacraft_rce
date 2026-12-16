@@ -101,6 +101,12 @@ class CorrelateTest(unittest.TestCase):
         hit = ca.classify(event, {})
         self.assertEqual((hit["victim"], hit["stage"]), (CLIENT, "pack_push"))
 
+    def test_metadata_values_as_suricata_logs_them(self):
+        event = alert(0, 999, OPERATOR, CLIENT)
+        event["alert"]["metadata"] = {"chain_stage": ["pack_push"], "client_role": ["dest"]}
+        hit = ca.classify(event, {})
+        self.assertEqual((hit["victim"], hit["stage"]), (CLIENT, "pack_push"))
+
     def test_timestamps_as_suricata_writes_them(self):
         event = alert(0, PUSH, OPERATOR, CLIENT)
         event["timestamp"] = "2026-12-16T19:30:01.123456+0000"
