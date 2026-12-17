@@ -1,4 +1,4 @@
-param([string]$Channel = 'main')
+param([string]$Channel = 'main', [int]$DefaultJobLimitSeconds = 900)
 $base = 'http://10.0.2.2:8767'
 $work = 'C:\lab\work'
 New-Item -ItemType Directory -Force -Path $work | Out-Null
@@ -70,7 +70,8 @@ while ($true) {
                 if ($job.wait -eq $false) {
                     $reply.exit = 'running'
                 } else {
-                    $limit = [int64]0
+                    # A job without a limit would block its channel for good when it hangs.
+                    $limit = [int64]$DefaultJobLimitSeconds
                     [void][int64]::TryParse([string]$job.timeout, [ref]$limit)
                     $clock = [Diagnostics.Stopwatch]::StartNew()
                     while (-not $p.HasExited -and ($limit -le 0 -or $clock.Elapsed.TotalSeconds -lt $limit)) {

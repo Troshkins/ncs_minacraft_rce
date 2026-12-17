@@ -1,8 +1,10 @@
 #!/bin/sh
 # Windows 10 guest for the lab: the client of the PoC in QEMU, installed without interaction.
-# usage: vm.sh install | run | stop | monitor <command> | snap | screen [file.png]
+# usage: vm.sh install | run | down | stop | monitor <command> | snap | screen [file.png]
 #   install  boot the evaluation DVD with the answer-file disc (wipes the guest disk)
 #   run      boot from disk, or resume the "ready" snapshot when it exists (FRESH=1 forces a boot)
+#   down     ask the guest to shut down (ACPI) and wait until the emulator exits
+#   stop     end the emulator at once, like pulling the plug
 #   snap     save the running state as the snapshot "ready"
 #   screen   capture the guest display to a PNG
 # Environment:
@@ -35,6 +37,10 @@ case "$1" in
   install) BOOT=d ;;
   run)     BOOT=c
            if [ "$FRESH" != "1" ] && qemu-img snapshot -l $ROOT/win10.qcow2 2>/dev/null | grep -q ready; then EXTRA="-loadvm ready"; fi ;;
+  down)
+    [ -S $ROOT/monitor.sock ] && printf 'system_powerdown\n' | python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.stdin.buffer.read()); s.close()' $ROOT/monitor.sock
+    for _ in $(seq 1 90); do pgrep -f "[q]emu-system-x86_64 -name ncs-qemu-win" >/dev/null || break; sleep 2; done
+    echo "guest shut down"; exit 0 ;;
   stop)
     [ -S $ROOT/monitor.sock ] && printf 'quit\n' | python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.stdin.buffer.read()); s.close()' $ROOT/monitor.sock
     sleep 3; pgrep -f "[q]emu-system-x86_64 -name ncs-qemu-win" >/dev/null && pkill -f "[q]emu-system-x86_64 -name ncs-qemu-win"
@@ -42,11 +48,15 @@ case "$1" in
   monitor) mon "$2"; exit 0 ;;
   snap)    mon "savevm ready"; exit 0 ;;
   screen)  out=${2:-$ROOT/screen.png}; mon "screendump $ROOT/screen.ppm" >/dev/null; ffmpeg -hide_banner -loglevel error -y -i $ROOT/screen.ppm "$out"; echo "$out"; exit 0 ;;
-  *) echo "usage: $0 install | run | stop | monitor <command> | snap | screen [file.png]"; exit 2 ;;
+  *) echo "usage: $0 install | run | down | stop | monitor <command> | snap | screen [file.png]"; exit 2 ;;
 esac
 
 if [ -n "$VM_DISPLAY" ]; then
-  pgrep -f "Xvfb $VM_DISPLAY" >/dev/null || { setsid nohup Xvfb $VM_DISPLAY -screen 0 ${SIZE}x24 +extension GLX >/dev/null 2>&1 & sleep 2; }
+  pgrep -f "Xvfb $VM_DISPLAY" >/dev/null || { setsid nohup Xvfb $VM_DISPLAY -screen 0 ${SIZE}x24 +extension GLX > $ROOT/xvfb.log 2>&1 & }
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    ffmpeg -hide_banner -loglevel error -f x11grab -video_size 16x16 -i $VM_DISPLAY -frames:v 1 -f null - >/dev/null 2>&1 && break
+    sleep 1
+  done
   export DISPLAY=$VM_DISPLAY
 fi
 [ -f $ROOT/win10.qcow2 ] || qemu-img create -f qcow2 $ROOT/win10.qcow2 48G
@@ -64,7 +74,17 @@ setsid nohup qemu-system-x86_64 -name ncs-qemu-win \
   -device VGA,edid=on,xres=1600,yres=900 \
   -display sdl,gl=off -boot $BOOT \
   -monitor unix:$ROOT/monitor.sock,server,nowait \
-  > $ROOT/qemu.log 2>&1 &
+  > $ROOT/qemu.log 2>&1 < /dev/null &
 sleep 5
 echo "qemu pid(s): $(pgrep -f '[q]emu-system-x86_64 -name ncs-qemu-win' | tr '\n' ' ')"
 tail -3 $ROOT/qemu.log
+# SDL centres the window as if the display were larger than it is: put it to the origin, so that a recording shows all of it.
+if [ -n "$VM_DISPLAY" ] && command -v xdotool >/dev/null; then
+  window=
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    window=$(xdotool search --name 'ncs-qemu-win-0' 2>/dev/null | head -1)
+    [ -n "$window" ] && break
+    sleep 1
+  done
+  [ -n "$window" ] && xdotool windowmove "$window" 0 0 windowraise "$window" 2>/dev/null
+fi

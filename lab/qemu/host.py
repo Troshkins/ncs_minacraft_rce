@@ -216,7 +216,8 @@ def client_arguments():
             "--enable-native-access=ALL-UNNAMED", "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED",
             f"-Djava.library.path={natives}", f"-Djna.tmpdir={natives}", f"-Dorg.lwjgl.system.SharedLibraryExtractPath={natives}",
             f"-Dio.netty.native.workdir={natives}", "-Dminecraft.launcher.brand=local-proof", "-Dminecraft.launcher.version=1",
-            f"-Dlog4j.configurationFile={logging_path}", "-cp", classpath,
+            # log4j wants a URL here: a bare "C:/..." is rejected and the game would keep no log file
+            f"-Dlog4j.configurationFile=file:///{logging_path}", "-cp", classpath,
             "net.minecraft.client.main.Main", "--username", PLAYER, "--version", version,
             "--gameDir", GUEST_GAME, "--assetsDir", GUEST_DEPS + "/assets", "--assetIndex", (DEPS / "asset-index.txt").read_text().strip(),
             "--uuid", "00000000000000000000000000000001", "--accessToken", "0", "--clientId", "0", "--xuid", "0",
@@ -299,7 +300,9 @@ def run(args):
         push(name)
     options, servers = client_files()
     say("GUEST " + guest_ps(f"& 'C:\\lab\\gamedir.ps1' '{base64.b64encode(servers).decode()}' '{base64.b64encode(options).decode()}'"))
-    say("GUEST " + guest_ps("$running = @(Get-Process javaw -ErrorAction SilentlyContinue).Count\n"
+    say("GUEST " + guest_ps("Get-Process javaw -ErrorAction SilentlyContinue | Stop-Process -Force\n"
+                           "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'watch\\.ps1' -and $_.Name -eq 'powershell.exe' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\n"
+                           "$running = @(Get-Process javaw -ErrorAction SilentlyContinue).Count\n"
                            "Remove-Item C:\\lab\\work\\play-status.txt, C:\\lab\\work\\after.png -ErrorAction SilentlyContinue\n"
                            "\"$running javaw.exe before the run; status cleared\""))
 
@@ -308,6 +311,7 @@ def run(args):
     server_out = open(run_dir / "server.log", "w", encoding="utf-8")
     capture = recorder = server = None
     game_pid = None
+    watcher = False
     started = time.monotonic()
     try:
         server = subprocess.Popen(["java", "-Xms256M", "-Xmx1G", "-jar", str(next((DEPS / "server").glob("minecraft-*-server.jar"))), "nogui"],
@@ -321,6 +325,7 @@ def run(args):
                                      "-video_size", f"{SCREEN[0]}x{SCREEN[1]}", "-i", DISPLAY, "-c:v", "libx264", "-preset", "veryfast",
                                      "-crf", "23", "-pix_fmt", "yuv420p", str(run_dir / "vm-display.mp4")], env=ENV,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        say("RECORDING_STARTED")
         shot(run_dir / "01-before-launch.png")
         arguments = client_arguments()
         say(f"client command line: {len(' '.join(arguments))} characters")
@@ -334,6 +339,7 @@ def run(args):
             raise RuntimeError(f"the guest did not start the game: {out!r}")
         game_pid = int(match.group(1))
         guest_job({"type": "ps", "ps1": f"& 'C:\\lab\\watch.ps1' -GamePid {game_pid}", "wait": False}, wait=120)
+        watcher = True
         result["game_pid"] = game_pid
         say(f"CLIENT_LAUNCHED in the guest (javaw.exe pid {game_pid})")
         wait_for("client join and pack fetch",
@@ -354,7 +360,7 @@ def run(args):
             result["sent"] = []
             online = True
             for cycle in range(args.cycles):
-                for phase in args.phases:
+                for phase in args.phases if cycle == 0 else args.later_phases:
                     delay = max(PHASE_DELAY[phase], args.frame_factor * frame)
                     if phase == "A" or cycle:
                         say(f"quiet period: {max(QUIET_SECONDS, 10 * frame):.0f} s before phase {phase}")
@@ -377,10 +383,20 @@ def run(args):
         say(f"POC_FAILURE {error}")
         shot(run_dir / "00-failure.png")
     finally:
-        try:
-            status = guest_ps("Get-Content C:\\lab\\work\\play-status.txt -ErrorAction SilentlyContinue", wait=300)
-        except Exception as error:
-            status = f"status not available: {error}"
+        # The watcher keeps looking for the Calculator after the game is gone: read its status once it is complete.
+        status = ""
+        deadline = time.monotonic() + 240
+        while watcher and time.monotonic() < deadline:
+            try:
+                status = guest_ps("Get-Content C:\\lab\\work\\play-status.txt -ErrorAction SilentlyContinue", wait=120)
+            except Exception as error:
+                status = f"status not available: {error}"
+                break
+            if "watch finished" in status:
+                break
+            time.sleep(3)
+        if watcher:
+            shot(run_dir / "05-after-watch.png")
         (run_dir / "play-status.txt").write_text(status + "\n")
         say("GUEST STATUS\n" + status)
         started_by_game = [line for line in status.splitlines()
@@ -396,13 +412,21 @@ def run(args):
         if capture is not None:
             subprocess.run(["sudo", "-n", "pkill", "-INT", "-f", f"tcpdump -i lo -n -s 0 -w {run_dir}/run.pcap"], check=False)
             capture.wait(30)
+        if (ROOT / "inbox" / "after.png").exists():
+            (ROOT / "inbox" / "after.png").unlink()
         try:
+            # there is no screenshot when the game is still running: the upload is not allowed to stop the cleanup
             guest_job({"type": "upload", "name": "after.png", "path": "C:\\lab\\work\\after.png"}, wait=300)
-            source = ROOT / "inbox" / "after.png"
-            if source.is_file():
-                shutil.copy(source, run_dir / "guest-after.png")
+        except Exception as error:
+            say(f"no screenshot from the guest: {error}")
+        source = ROOT / "inbox" / "after.png"
+        if source.is_file():
+            shutil.copy(source, run_dir / "guest-after.png")
+        try:
             guest_ps("Get-Process javaw -ErrorAction SilentlyContinue | Stop-Process -Force\n"
-                     "Get-Process calc, CalculatorApp -ErrorAction SilentlyContinue | Stop-Process -Force\n'game and calculator closed'", wait=300)
+                     "Get-Process calc, CalculatorApp -ErrorAction SilentlyContinue | Stop-Process -Force\n"
+                     "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'watch\\.ps1' -and $_.Name -eq 'powershell.exe' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\n"
+                     "'game and calculator closed'", wait=300)
         except Exception as error:
             say(f"guest cleanup: {error}")
         stop(server, signal.SIGTERM)
@@ -424,7 +448,8 @@ def main(argv=None):
     runner.add_argument("--gc", default="zgc", help="collector of the client JVM (zgc is the upstream setting)")
     runner.add_argument("--no-pretouch", action="store_true", help="drop -XX:+AlwaysPreTouch")
     runner.add_argument("--jvm-extra", default="", help="additional JVM options")
-    runner.add_argument("--cycles", type=int, default=2, help="F/A passes per client")
+    runner.add_argument("--cycles", type=int, default=2, help="trigger passes per client")
+    runner.add_argument("--later-phases", default="F,A", help="phases of the second and later passes (upstream: A until the client exits")
     runner.add_argument("--frame-factor", type=float, default=3.0, help="actionbar delay = factor x measured frame interval")
     runner.add_argument("--max-frame", type=float, default=30.0, help="give up when a frame takes longer than this")
     runner.add_argument("--samples", type=int, default=6)
@@ -441,6 +466,7 @@ def main(argv=None):
     GC, EXTRA, PRETOUCH = args.gc.lower(), args.jvm_extra.split(), not args.no_pretouch
     say(f"client JVM collector: {args.gc}")
     args.phases = tuple(phase.strip().upper() for phase in args.phases.split(",") if phase.strip())
+    args.later_phases = tuple(phase.strip().upper() for phase in args.later_phases.split(",") if phase.strip())
     return run(args)
 
 

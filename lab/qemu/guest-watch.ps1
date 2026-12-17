@@ -5,6 +5,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type @"
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class U {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
@@ -17,6 +18,24 @@ public static class U {
   [DllImport("ntdll.dll")] public static extern int NtQueryInformationProcess(IntPtr h, int c, ref PBI pbi, int len, out int ret);
   [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
   [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr p, IntPtr c, string cls, string t);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  public static IntPtr OverlayPrompt() {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      StringBuilder c = new StringBuilder(64); GetClassNameW(h, c, 64);
+      if (c.ToString() != "#32770" || !IsWindowVisible(h)) return true;
+      StringBuilder t = new StringBuilder(256); GetWindowTextW(h, t, 256);
+      if (t.ToString().Contains("ms-gamingoverlay")) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
   public static int ParentOf(int pid) {
     IntPtr h = OpenProcess(0x1000, false, pid);
     if (h == IntPtr.Zero) return -1;
@@ -39,6 +58,18 @@ function Click($x, $y) {
     [U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
     [U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 }
+function Close-OverlayPrompt {
+    # Windows without the Game Bar asks for an app to open the "ms-gamingoverlay" link over the game.
+    $h = [U]::OverlayPrompt()
+    if ($h -eq [IntPtr]::Zero) { return $false }
+    $b = [U]::FindWindowExW($h, [IntPtr]::Zero, 'Button', $null)
+    if ($b -eq [IntPtr]::Zero) { $b = $h }
+    $r = New-Object U+RECT
+    [void][U]::GetWindowRect($b, [ref]$r)
+    Click ([int](($r.Left + $r.Right) / 2)) ([int](($r.Top + $r.Bottom) / 2))
+    Note 'closed the ms-gamingoverlay prompt'
+    return $true
+}
 function Save-Screen($path) {
     $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
@@ -50,10 +81,13 @@ function Save-Screen($path) {
 }
 
 $game = Get-Process -Id $GamePid -ErrorAction SilentlyContinue
+if ($game) { $null = $game.Handle }          # keeps the exit code readable after the game is gone
 Note ("watching game pid {0}" -f $GamePid)
+[void](Close-OverlayPrompt)
 $seen = @{}
 $clicks = 0
 $lastProbe = [Diagnostics.Stopwatch]::StartNew()
+$welcomeProbe = [Diagnostics.Stopwatch]::StartNew()
 $clock = [Diagnostics.Stopwatch]::StartNew()
 # The network discovery prompt of the first logon sits on the right of the desktop: answer No.
 Click 1514 370
@@ -66,8 +100,13 @@ while ($game -and -not $game.HasExited) {
             Note ("CALCULATOR {0} pid={1} parent={2}" -f $p.ProcessName, $p.Id, $parent)
         }
     }
-    if ($clicks -lt 30 -and $lastProbe.ElapsedMilliseconds -ge 2000) {
+    if ($lastProbe.ElapsedMilliseconds -ge 2000) {
         $lastProbe.Restart()
+        [void](Close-OverlayPrompt)
+    }
+    # The welcome is shown once, during the first minute; later matches of the pixels are the world itself.
+    if ($clicks -lt 30 -and $clock.Elapsed.TotalSeconds -lt 60 -and $welcomeProbe.ElapsedMilliseconds -ge 2000) {
+        $welcomeProbe.Restart()
         $game.Refresh()
         $h = $game.MainWindowHandle
         if ($h -ne [IntPtr]::Zero) {
@@ -106,10 +145,25 @@ if ($game) {
     $code = $game.ExitCode
     Note ("game exited with code {0} after {1} s" -f $code, [int]$clock.Elapsed.TotalSeconds)
 }
-Start-Sleep -Seconds 4
-foreach ($p in @(Get-Process -Name calc, CalculatorApp -ErrorAction SilentlyContinue)) {
-    Note ("calculator process {0} pid={1} parent={2}" -f $p.ProcessName, $p.Id, [U]::ParentOf($p.Id))
+# The Calculator of Windows 10 is a store application: it needs a few seconds to appear after the game asked for it.
+$wait = [Diagnostics.Stopwatch]::StartNew()
+$calculators = @()
+while ($wait.Elapsed.TotalSeconds -lt 90) {
+    $calculators = @(Get-Process -Name calc, CalculatorApp -ErrorAction SilentlyContinue)
+    if ($calculators.Count -gt 0) { break }
+    Start-Sleep -Milliseconds 500
 }
+$byGame = $false
+foreach ($p in $calculators) {
+    $parent = [U]::ParentOf($p.Id)
+    $mine = ($parent -eq $GamePid)
+    if ($mine) { $byGame = $true }
+    $suffix = ''
+    if ($mine) { $suffix = ' started by the game' }
+    Note ("CALCULATOR {0} pid={1} parent={2} started={3:HH:mm:ss}{4}" -f $p.ProcessName, $p.Id, $parent, $p.StartTime, $suffix)
+}
+if ($calculators.Count -eq 0) { Note "no Calculator process within 90 s after the game" }
+Start-Sleep -Seconds 6
 Save-Screen 'C:\lab\work\after.png'
-Note "watch finished"
+Note ("watch finished; calculator started by the game: {0}" -f $byGame)
 Get-Content -Path $status
