@@ -10,7 +10,7 @@ services:
       args:
         MC_VERSION: ${MC_VERSION:-26.3}
         SERVER_SHA1: ${SERVER_SHA1:-33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c}
-    image: ncs/minecraft-server:${MC_VERSION:-26.3}
+    image: ${IMAGE_PREFIX:-ncs}/minecraft-server:${MC_VERSION:-26.3}
     restart: unless-stopped
     environment:
       EULA: ${EULA:-FALSE}
@@ -39,7 +39,7 @@ services:
   # Host network: the sensor must see the traffic between the VM and the published ports.
   suricata:
     build: ./suricata
-    image: ncs/suricata:8.0
+    image: ${IMAGE_PREFIX:-ncs}/suricata:8.0
     restart: unless-stopped
     network_mode: host
     cap_add:

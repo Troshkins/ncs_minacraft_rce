@@ -1,6 +1,6 @@
 # Entry points of the lab. Settings live in .env; "make help" lists the targets.
 .PHONY: help env poc benign config up down ps logs trigger capture-start capture-stop capture-status \
-        analyze sim ids-test ids-local correlate inspect test wine-prepare wine-run clean
+        analyze sim ids-test ids-local correlate inspect test wine-prepare wine-run push clean
 
 PY ?= python3
 PACK ?= resourcepack/www/resource-pack.zip
@@ -21,6 +21,8 @@ help:
 	  'config         render minecraft/server.properties from .env and the staged pack' \
 	  'up             build and start the lab (needs EULA=TRUE in .env)' \
 	  'down           stop the lab' \
+	  'push           build the server and the sensor images as IMAGE_PREFIX/<name> and push them' \
+	  '               (IMAGE_PREFIX=<Docker Hub account> on the command line)' \
 	  'ps, logs      state of the lab, server output' \
 	  'trigger        send the actionbar sequence over RCON (ARGS="--phases F" for options)' \
 	  'capture-start  start tcpdump on IDS_IFACE' \
@@ -57,6 +59,11 @@ up: config
 
 down:
 	docker compose down
+
+# IMAGE_PREFIX comes from .env; a value on the command line overrides it.
+push:
+	docker compose build minecraft suricata
+	docker compose push minecraft suricata
 
 ps:
 	docker compose ps
