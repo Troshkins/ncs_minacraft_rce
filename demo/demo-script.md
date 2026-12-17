@@ -53,6 +53,12 @@ exploit fired in 2 of 3 runs. `lab/qemu/make-clip.py` cuts the clip from the
 recording of the guest display; `lab/qemu/host.py run` produces the recording
 and the capture. The speaker states that it does not fire in every run.
 
+In the cut video the client of scene 8 is named as Windows 10 only, and the
+video does not go into how the lab was built; the runs of the single-host lab
+with the upstream pack are not in it either. Both facts stay in this
+storyboard and in `lab/qemu/README.md` and `docs/wine-lab.md`, for whoever
+records again.
+
 ## Checklist before recording
 
 - [ ] `make test` passes.
