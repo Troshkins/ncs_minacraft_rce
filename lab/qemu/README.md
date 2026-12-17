@@ -105,6 +105,12 @@ measurement (upstream: 0.65 s and 1.2 s). The guest watcher records every
 game. Evidence lands in `runs/<id>/`: `vm-display.mp4`, `run.pcap`,
 `server.log`, `play-status.txt` (the lines of the watcher, with the parent of
 the Calculator), `05-after-watch.png`, `result.json`.
+
+All watchers of the guest write into the same file, `C:\lab\work\play-status.txt`.
+`host.py` stops the watchers of an earlier run and deletes the file before it
+starts a game. In the recorded pass that was not so yet, and the file kept the
+closing lines of the watcher of the pass before; the lines that count are those
+that name the game of the pass (`watching game pid ...`, `CALCULATOR ... parent=...`).
 `make-clip.py RUN_DIR OUT.mp4` cuts the demo clip from the recording.
 `--gc serial`, `--no-pretouch` and `--jvm-extra=...` change the JVM options of
 the client for experiments with the emulator; the default is the upstream set.
@@ -205,4 +211,5 @@ snapshot); `prepare-share.py` as a script (it compiles, its steps were carried
 out by hand); `guest-license.ps1` as a script (its steps were carried out by
 hand too); an installation under KVM (the guest was installed in emulation);
 the whole lab from nothing on another host; how often the native stage fires
-over many passes (two of three here).
+over many passes (two of three here); a status file per pass (the watchers of
+the guest share one, see above).
