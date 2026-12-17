@@ -1,6 +1,6 @@
 # Entry points of the lab. Settings live in .env; "make help" lists the targets.
 .PHONY: help env poc benign config up down ps logs trigger capture-start capture-stop capture-status \
-        analyze sim ids-test ids-local correlate inspect test wine-prepare wine-run push clean
+        analyze sim ids-test ids-local correlate inspect test wine-prepare wine-run push pdf clean
 
 PY ?= python3
 PACK ?= resourcepack/www/resource-pack.zip
@@ -34,6 +34,7 @@ help:
 	  'correlate      raise incidents from the sensor log (EVE=path)' \
 	  'inspect        statically inspect the staged pack' \
 	  'test           run the unit tests' \
+	  'pdf            build the PDF of the report with pandoc and typst (build/report.pdf)' \
 	  'wine-prepare   download the files of the Windows client for the single-host lab (about 0.8 GB)' \
 	  'wine-run       run the chain on one host: client under Wine, server and pack host locally' \
 	  '               (ARGS="--record demo.mp4 --shots"; PACK=path)' \
@@ -126,6 +127,10 @@ inspect:
 
 test:
 	$(PY) -m unittest discover -s tests
+
+# The PDF of the report for printing; needs pandoc, typst and graphviz.
+pdf:
+	report/make-pdf.sh build/report.pdf
 
 wine-prepare:
 	$(PY) lab/wine/prepare.py --root $(WINE_ROOT)
