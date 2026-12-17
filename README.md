@@ -45,6 +45,8 @@ lab/wine/                 single-host lab: download and verify the files of the 
                          and a harness that measures the heap placement of the exploit
 lab/linux-asan/           the memory error itself: the fonts of the pack against FreeType
                          2.14.3 and 2.15.0 built with the address sanitizer, on Linux
+lab/qemu/                 a Windows 10 guest under QEMU for the client of the PoC: installed
+                         without interaction, controlled from the host; the client needs KVM
 tests/                    unit tests of the tools and of the detection rules
 docs/                     topology, vulnerability analysis, client VM, runbook,
                          detection, mitigation, Wine lab, examples
@@ -114,6 +116,20 @@ way with the benign twin and with the upstream pack: the capture and the
 sensor output are in `docs/examples/lab-capture-*.txt`. The native stage of the
 PoC did not occur in this form in any replay; the harness of the lab measures
 why (`docs/wine-lab.md`, section 6).
+
+## The memory error itself, and a Windows guest under QEMU
+
+Two more parts of the lab need no Windows machine:
+
+* `lab/linux-asan/` builds FreeType 2.14.3 and 2.15.0 with the address
+  sanitizer and loads the fonts of the pack with the calls of the client. The
+  access past the point buffer appears with 2.14.3 on 144 of 144 fonts and not
+  with 2.15.0 (`docs/examples/asan-oob-write.txt`).
+* `lab/qemu/` installs a Windows 10 Enterprise LTSC Evaluation guest under
+  QEMU without interaction and controls it from the host, for the native stage
+  on a Linux machine. The installation, the control channel and the transfer
+  of the game files are verified; the client did not run in pure emulation and
+  needs KVM (`lab/qemu/README.md`).
 
 ## Detection
 

@@ -35,8 +35,8 @@ The sections follow both outlines of the assignment:
 | Rules with the real engine (Suricata 8.0.8) | done: configuration and rules accepted; the replay of the simulated capture alerts from all seven rules and raises an incident |
 | Chain with the real client 26.3 | done in the single-host lab (Wine): benign twin, delivery and trigger of the PoC pack, capture, analyzer, sensor |
 | Native stage of the PoC | not reproduced: it did not occur under Wine in any replay (144 faces), and the harness of the lab measures why (`docs/wine-lab.md`, section 6); needs a Windows machine |
-| Reproduction in the VM, mitigation tests on Windows | open: they need a Windows machine; the result tables state what was done in the single-host lab |
-| Demo video | to be recorded; the storyboard is `demo/demo-script.md`, with a variant for the single-host lab |
+| Reproduction in the VM, mitigation tests on Windows | open: they need a Windows machine, or a Linux host with KVM for the guest of `lab/qemu/` (its client did not run in pure emulation); the result tables state what was done in the single-host lab |
+| Demo video | recorded without the native stage: every stage on the wire with the real client, the memory error under the address sanitizer, the evidence on the host; the storyboard is `demo/demo-script.md` |
 
 ## 1. Goal and tasks
 
@@ -391,7 +391,7 @@ Difficulties met while preparing the project:
   type for files is called `files` (the old name `fileinfo` is rejected) and
   the file store is an output module. The sensor image is `ncs/suricata:8.0`.
 * **No Windows machine for the reproduction.** The build environment had
-  neither a Windows host nor the possibility to run a Windows VM. The Windows
+  neither a Windows host nor hardware virtualisation for a Windows VM. The Windows
   client therefore runs under Wine in the single-host lab
   (`docs/wine-lab.md`). That needed the complete set of assets of the client,
   a click on the first-run welcome of the game and a newer Java 25 runtime than
@@ -405,6 +405,16 @@ Difficulties met while preparing the project:
   faces the interpreter context was never exactly 0x350 above the buffer
   either. It was 0 of 144 faces in every replay. The reproduction of this
   step remains open and needs a Windows machine.
+* **A Windows guest in pure emulation.** To get the real Windows heap
+  anyway, a Windows 10 Enterprise LTSC Evaluation guest was installed under
+  QEMU without hardware virtualisation (`lab/qemu/`). The guest installed
+  without interaction in about 20 minutes, was controlled from the host and
+  received the game files within seconds. The client itself did not run:
+  under multi-threaded emulation it crashed in JIT-compiled code in four of
+  four configurations, 5 to 139 seconds after the launch, and under
+  single-threaded emulation its log was still empty after five minutes. The
+  native stage was therefore not exercised in the guest. The lab is kept for
+  a host with KVM, with a list of what was verified and what was not.
 * **Counts of the stream rules.** Rules 1000202 and 1000207 inspect a stream
   without an application layer parser, in stretches of about 2.5 KB. Their
   alert counts differ slightly between replays of the same capture and are not
