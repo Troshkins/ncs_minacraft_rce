@@ -2,7 +2,10 @@
 
 **Course:** Network and Cyber Security (F26), group project
 **Topic:** *minecraft2shell* — out-of-bounds write in FreeType `Ins_SHZ`: exploitation and mitigation
-**Repository:** <https://github.com/Troshkins/ncs_minacraft_rce>
+**Repository:** <https://github.com/wannebetheshy/ncs_minecraft_rce>
+**Images:** built from the Dockerfiles in the repository: [`minecraft/Dockerfile`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/minecraft/Dockerfile) for the Minecraft server, [`suricata/Dockerfile`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/suricata/Dockerfile) for the sensor, and for the pack host the official `nginx:stable-alpine` with [`resourcepack/nginx.conf`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/resourcepack/nginx.conf) mounted into it; [`docker-compose.yml`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/docker-compose.yml) joins the three. No images are published on Docker Hub.
+**Demo video:** <https://youtu.be/DR-5nZAsBB0> (4 min 30 s; storyboard in
+`demo/demo-script.md`).
 
 | Member | GitHub | Responsibilities |
 |--------|--------|------------------|
@@ -78,7 +81,7 @@ mitigation and verify it.
    patched client are open.
 
 The lab consists of a Docker host (Linux) and a Windows VM connected by a
-host-only network: `docs/lab-topology.md`. A second form of the lab runs the
+host-only network (Figure 1): `docs/lab-topology.md`. A second form of the lab runs the
 Windows client under Wine on the Linux host itself, with the server and the
 pack host next to it (`docs/wine-lab.md`). It was used where no Windows machine
 was available. A third form holds the client in a Windows 10 guest under QEMU
@@ -91,6 +94,13 @@ trigger (RCON) ──> Minecraft server 26.3 (container) ──pack push, action
                               └── URL ──> nginx (container) <──── HTTP GET /resource-pack.zip ────┘
                                      Suricata (container, host network) captures the interface
 ```
+
+![](figures/topology.png)
+
+*Figure 1. The lab of the original plan. The operator sends the actionbar
+commands over RCON; the Docker host holds the server, the pack host and the
+sensor; the Windows VM holds the client. The numbers are the stages of the
+chain.*
 
 ## 3. Attack surface and scenarios
 
@@ -251,7 +261,7 @@ simulated wire format, the alert correlation and the CVSS calculation.
 * The same client with a benign twin whose font renders at a visible size:
   the actionbar stays blank for the fonts of the pack. The text is drawn with
   the blank space glyph of the first provider, while the TrueType provider is
-  still asked for the glyph (`docs/examples/visible-actionbar.jpg`). A blank
+  still asked for the glyph (Figure 2). A blank
   bar is therefore the expected picture for this pack, not a sign that the
   trigger failed.
 * The heap of the game process under Wine, traced on the allocation call
@@ -277,6 +287,14 @@ The first three results come from synthetic captures: they show that the
 tooling decodes the wire format. The others come from the real engine and
 from the real client.
 
+![](../docs/examples/visible-actionbar.jpg)
+
+*Figure 2. The actionbar with the benign twin, in strips of the game window
+taken while the server sent "F" in pack fonts: nothing is drawn for the fonts
+of the pack (the blank space glyph of the first provider); the box of a
+missing glyph appears for fonts that are not in the pack, which shows that
+the bar is rendered.*
+
 ## 7. Exploit steps and observation of defense mechanisms
 
 The full procedure with commands is `docs/reproduction-runbook.md`. Summary:
@@ -296,6 +314,13 @@ The column *Observed* holds the results of the single-host lab
 (`docs/wine-lab.md`), steps W1 to W8 of the runbook, and for steps 4 to 6
 those of the Windows guest under QEMU (`docs/examples/qemu-rce-run.txt`). The
 run in the VM of the original plan has not been made.
+
+![](../docs/examples/rce-calculator.jpg)
+
+*Figure 3. The client after the exploit, in the recorded run: Calculator
+stands on the desktop of the Windows 10 client and the game is gone. The
+watermark belongs to the evaluation build of Windows 10, which runs with its
+clock set to 2021.*
 
 ## 8. Network traffic: analysis and IDS detection
 

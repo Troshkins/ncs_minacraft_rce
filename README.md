@@ -14,6 +14,11 @@ delivery on the network with Suricata, and verifies the mitigations.
 > of the lab, and never on a public server. The report is in
 > [`report/report.md`](report/report.md).
 
+The demo video (4 min 30 s) is at <https://youtu.be/DR-5nZAsBB0>; its
+storyboard is `demo/demo-script.md`. A PDF of the report for printing comes
+from `make pdf` (needs pandoc, typst and graphviz) and lands in
+`build/report.pdf`.
+
 ## The attack chain
 
 A malicious Minecraft server hands every player a resource pack. TrueType
@@ -81,6 +86,20 @@ make correlate           # incidents from suricata/log/eve.json
 
 The benign twin has the layout of the PoC pack with an ordinary font: every
 stage runs and nothing is exploited.
+
+## Images
+
+The server and the sensor are built from the Dockerfiles of this repository
+(`minecraft/Dockerfile`, `suricata/Dockerfile`); the pack host is the official
+`nginx:stable-alpine` with `resourcepack/nginx.conf` mounted into it, and
+`docker-compose.yml` joins the three. No images are published on a registry.
+To publish them under a Docker Hub account anyway:
+
+```sh
+IMAGE_PREFIX=<account> make push
+```
+
+This pushes `<account>/minecraft-server:26.3` and `<account>/suricata:8.0`.
 
 ## Reproducing the RCE
 

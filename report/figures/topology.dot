@@ -1,0 +1,46 @@
+// Topology of the lab of the original plan: operator, Windows VM, Docker host.
+// The numbers on the arrows are the stages of the attack chain.
+//   dot -Tpng -Gdpi=300 topology.dot -o topology.png
+digraph lab {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=11, nodesep=0.42, ranksep=1.15, newrank=true,
+         splines=true, compound=true];
+  node  [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, color="#5a5a5a",
+         fillcolor="#ffffff", penwidth=1.0, margin="0.17,0.10"];
+  edge  [fontname="DejaVu Sans", fontsize=10.5, color="#333333", fontcolor="#111111", arrowsize=0.8,
+         penwidth=1.0];
+
+  // the operator
+  T [label="tools/trigger.py\nRCON client of the operator"];
+
+  // the client
+  subgraph cluster_vm {
+    label="Windows VM (isolated, host-only network)"; labelloc=b; labeljust=l;
+    fontname="DejaVu Sans"; fontsize=10.5;
+    color="#8a8a8a"; style="rounded,filled"; fillcolor="#f4f6f8"; penwidth=1.0; margin=12;
+    C [label="Minecraft Java client 26.3\nstock lwjgl-freetype 3.4.3\n(FreeType 2.14.3)"];
+  }
+
+  // the Docker host
+  subgraph cluster_host {
+    label="Docker host (Linux)"; fontname="DejaVu Sans"; fontsize=10.5;
+    color="#8a8a8a"; style="rounded,filled"; fillcolor="#f4f6f8"; penwidth=1.0; margin=12;
+    S [label="minecraft\nvanilla server 26.3\nTCP 25565, RCON 25575"];
+    P [label="resourcepack\nnginx\nHTTP 8080"];
+    I [label="suricata\nsensor, sniffs the interface"];
+  }
+
+  // an invisible point below the client keeps the sensor at the bottom of its column
+  X [style=invis, width=0, height=0, label=""];
+  { rank=same; C -> X [style=invis]; }
+  X -> I [style=invis];
+
+  // the stages of the chain
+  T -> S [label="0. RCON: title ... actionbar"];
+  C:ne -> S [label="1. join (TCP 25565)"];
+  S -> C [label="2. resource pack push\nURL, SHA-1, required"];
+  C -> P [label="3. HTTP GET /resource-pack.zip"];
+  P -> C [label="3. ZIP: 144 font definitions and 144 TTF"];
+  S -> C [label="4. actionbar packets\nfonts deferred-000..143"];
+  I -> C [lhead=cluster_vm, style=dotted, arrowhead=none, label="sees the stages 0 to 4", constraint=false];
+  C:n -> C:n [label="5. glyph hinting, out-of-bounds write\ncalc.exe (not on the wire)", style=dashed];
+}
