@@ -41,6 +41,18 @@ host and the trigger on the same host. The recording of the display comes from
 *stored*; in this form it skips them and the commands of scene 9 are run by
 hand.
 
+## Scene 8 in the Windows guest under QEMU
+
+The native stage was recorded in a Windows 10 guest under QEMU with KVM on
+the Linux host (`lab/qemu/README.md`), with the stock client 26.3 and the
+unmodified pack. The clip of 41.6 s shows the client starting and downloading
+the pack, phases F and A in speed-up (24x and 8x), and the last seconds at
+real speed: the game starts Calculator and exits. In the recorded run it
+happened in phase A, after the actionbar on font `ctf:deferred-053`; the
+exploit fired in 2 of 3 runs. `lab/qemu/make-clip.py` cuts the clip from the
+recording of the guest display; `lab/qemu/host.py run` produces the recording
+and the capture. The speaker states that it does not fire in every run.
+
 ## Checklist before recording
 
 - [ ] `make test` passes.
@@ -49,6 +61,7 @@ hand.
 - [ ] The benign twin run works end to end (phase B of the runbook, or `make wine-run`).
 - [ ] Both client instances are installed and their `freetype.dll` hashes are known.
 - [ ] For the Wine lab: `make wine-prepare` has run and `make wine-run` reaches `STOCK_CLIENT_PACK_READY`.
+- [ ] For the Windows guest: `/dev/kvm` is usable by the user and `lab/qemu/vm.sh run` boots the guest until its service polls.
 - [ ] The client has no route to the Internet during the recording (VM without a network adapter, or a host without outbound access).
 - [ ] Terminal font is readable on video; the trigger log is visible.
 

@@ -115,10 +115,22 @@ real server. Two things differ from the VM lab:
 * Wine is not Windows. Delivery and trigger ran as expected on the wire; the
   native stage of the PoC did not occur there: in every replay of the harness
   the interpreter context never sat 0x350 above the point buffer, where the
-  sweep needs it ([wine-lab.md](wine-lab.md), section 6).
+  sweep needs it ([wine-lab.md](wine-lab.md), section 6). With the real Windows
+  heap of the guest in the third form below it did, in 2 of 3 runs.
 
 Isolation in this form: the server, the pack host and RCON bind to
 `127.0.0.1` only; `lab/wine/prepare.py` needs the Internet once to download the
 files of the client, the run itself does not. If the host has a network
 connection, cut it for the run or run the lab in a sandbox without outbound
 access, so that the client cannot reach anything outside the lab.
+
+## Third form: a Windows guest under QEMU
+
+Where no Windows machine is available but the Linux host has KVM, the stock
+Windows client 26.3 with the stock `lwjgl-freetype:3.4.3` runs in a Windows 10
+guest under QEMU on the same host (`lab/qemu/README.md`). `lab/qemu/host.py`
+starts the server, the pack host, the capture and the recording, drives the
+client in the guest and sends the trigger. The guest reaches the host as
+`10.0.2.2` over the user-mode network of QEMU, which has no inbound port
+forwards. In this form the native stage of the PoC was reproduced: the game
+started Calculator from its own process and exited, in 2 of 3 runs.

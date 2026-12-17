@@ -7,10 +7,12 @@ stated otherwise. Record every observation in the tables; the report quotes them
 
 The PoC pack is a working exploit. Serve it only to the client of the lab.
 
-The lab has two forms ([lab-topology.md](lab-topology.md)): the Docker host with
-the Windows VM, and one Linux host where the Windows client runs under Wine
-([wine-lab.md](wine-lab.md)). Phases A, B and C of the runbook describe the VM
-lab; phase C has a table for the single-host form.
+The lab has three forms ([lab-topology.md](lab-topology.md)): the Docker host
+with the Windows VM; one Linux host where the Windows client runs under Wine
+([wine-lab.md](wine-lab.md)); and a Linux host with KVM where the client runs
+in a Windows 10 guest under QEMU (`lab/qemu/README.md`). Phases A, B and C of
+the runbook describe the VM lab; phase C has a table for each of the two other
+forms.
 
 ## Phase A: tooling check without a client
 
@@ -42,7 +44,7 @@ stage runs and nothing is exploited. Do this first, with any client.
 | B5 | host | `curl -s -o /dev/null -w "%{http_code} %{size_download}\n" http://HOST_IP:PACK_HTTP_PORT/resource-pack.zip` | `200` and the pack size |
 | B6 | VM | client: Multiplayer > Direct Connect `HOST_IP:25565` | the pack prompt appears; accept it; the client joins the flat, peaceful world |
 | B7 | host | `make trigger` | phase F then phase A run; the log shows `accepted` for every face |
-| B8 | VM | watch the action bar | one character after another (`F`, later `A`), rendered small with the lab font; the client stays in the game |
+| B8 | VM | watch the action bar | the bar is rendered, blank for the fonts of the twin pack (their first provider is a blank space glyph); the client stays in the game |
 | B9 | host | `tools/capture.sh stop`, `make analyze`, `make correlate` | the analyzer prints stages 0 to 4 and `SHA-1 MATCH`; the sensor reports an incident |
 
 ## Phase C: reproduction on the vulnerable client
@@ -68,8 +70,9 @@ If Calculator does not open: the exploit depends on the heap layout and is
 made for one exact FreeType build. Check C4 first, then confirm with the
 benign twin that delivery and trigger work (phase B), and note the outcome as
 it is. A run that does not execute code but crashes the client is still a
-result. Under Wine the native stage did not occur in the run made so far
-(table below): use a Windows machine or the VM for this phase.
+result. Under Wine the native stage did not occur in the runs made there
+(table below); it did in a Windows guest under QEMU with KVM (the table after
+it), which is the form to use where no Windows machine is at hand.
 
 ### Phase C on one host: the Wine lab
 
@@ -93,6 +96,25 @@ Because operator, server, pack host and client share `127.0.0.1` in this form,
 the incident of W7 contains the RCON stage as well. What W5 means for the
 reproduction is in [wine-lab.md](wine-lab.md), section 6.
 
+### Phase C in a Windows guest under QEMU
+
+Where no Windows machine is at hand, the same phase runs in the Windows 10
+guest of `lab/qemu/` on a Linux host with KVM (`lab/qemu/README.md`). The
+host runs the server, the pack host, the capture and the recording;
+`lab/qemu/host.py` drives the client in the guest.
+
+| Step | Command or action | Expected | Observed (2026-12-17) |
+|------|-------------------|----------|-----------------------|
+| G1 | `VM_DISPLAY=:96 lab/qemu/vm.sh run` | the guest boots and its service polls the host | boot in 16 to 26 s |
+| G2 | `python3 lab/qemu/vmctl.py serve --share share --inbox inbox &`; once: `python3 lab/qemu/host.py setup` | the files of the client and the software OpenGL are in the guest | done once; the game files were transferred within seconds |
+| G3 | `python3 lab/qemu/host.py run --pack resourcepack/www/resource-pack.zip --frame-factor 1.5 --cycles 4 --later-phases A` | server, pack host, capture and recording start; the client joins and fetches the pack | in the world with the pack applied after 32 to 36 s; pack SHA-1 `f2e28593...` |
+| G4 | watch the guest | during phase A the game exits and Calculator opens | **observed** in the recorded run: phase F 144 of 144; after the actionbar on font `ctf:deferred-053` the server answered "No player was found"; the watcher logged `CALCULATOR calc pid=6188 parent=1768` (the `javaw.exe` of the game); the game exited with code 0. It fired in 2 of 3 runs |
+| G5 | `python3 tools/analyze_pcap.py <run>/run.pcap` | stages 0 to 4 on the wire, `SHA-1 MATCH` | as expected: 198 actionbar packets on 144 fonts, `F` x144 and `A` x54; `examples/qemu-rce-run.txt` |
+| G6 | `make ids-local REPLAY=<run>/run.pcap` | incident with all five stages, as in the Wine lab | `INCIDENT client 127.0.0.1` with all five stages; 212 alerts (2; 199; 1; 1; 1; 1; 7) |
+
+The exploit does not fire in every pass: in the second of the three runs all
+576 actionbars were accepted and the client stayed in the world.
+
 ## Phase D: mitigation and verification
 
 Detailed in `mitigation.md`. Summary of the tests:
@@ -111,13 +133,15 @@ as unreadable after the login start (`docs/examples/analyze-sim-online-mode.txt`
 and the sensor raises no alert on `captures/sim-online-mode.pcap`. A run of
 the Docker lab with `ONLINE_MODE=true` remains to be made.
 
-None of these tests has been run on a Windows machine yet. In the Wine lab
-with the vulnerable library: T1 gave no code execution, the client stayed in
-the game and the network stages were those of phase C; in T5 the twin pack was
-fetched and loaded, the server accepted all 144 actionbars of phase F, and
-with a visible twin font the bar stayed blank for the fonts of the pack
-([wine-lab.md](wine-lab.md), section 6). T2 to T4, and T1 and T5 on Windows,
-are open.
+T1 was observed in the Windows guest under QEMU with KVM: in 2 of 3 runs the
+game started Calculator from its own process and exited
+(`examples/qemu-rce-run.txt`). In the Wine lab with the vulnerable library:
+T1 gave no code execution, the client stayed in the game and the network
+stages were those of phase C; in T5 the twin pack was fetched and loaded, the
+server accepted all 144 actionbars of phase F, and with a visible twin font
+the bar stayed blank for the fonts of the pack
+([wine-lab.md](wine-lab.md), section 6). T2 to T4, and T5 in the Windows
+guest, are open.
 
 ## Isolation checklist
 

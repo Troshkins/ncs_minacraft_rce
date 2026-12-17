@@ -209,8 +209,12 @@ buffer has a context 0x350 above it. The trace covers the pack reload, in
 which the blocks of all 144 faces are allocated; the two trigger phases were
 not traced.
 
-So the native stage did not fire in any replay. Showing Calculator needs a
-Windows host, or the VM of [client-vm-setup.md](client-vm-setup.md). A variant
+So the native stage did not fire in any replay. Showing Calculator needs the
+real Windows heap: a Windows host, the VM of
+[client-vm-setup.md](client-vm-setup.md), or the Windows guest under QEMU with
+KVM of `lab/qemu/`, where it was shown afterwards: with the same pack the game
+started Calculator from its own process and exited, in 2 of 3 runs
+(`examples/qemu-rce-run.txt`). A variant
 of the exploit for the allocator of Wine would be a different exploit and is
 outside the scope of the course task.
 
@@ -223,7 +227,9 @@ network stage up to the trigger looks as described in
 ## 7. Limits of this lab
 
 * Wine is not Windows. Conclusions about exploitation do not carry over from
-  Wine to Windows or back. The traffic comes from the real client and the real
+  Wine to Windows or back: the same pack that does not fire here started
+  Calculator in a Windows guest under QEMU with KVM, in 2 of 3 runs. The
+  traffic comes from the real client and the real
   server, so the network evidence and the detection results do.
 * Rendering is done in software. Frames are slower than on a real machine; a
   longer `--delay` gives the client time to render every actionbar.

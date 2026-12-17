@@ -3,12 +3,13 @@
 Application Security group project (Network and Cyber Security, F26): the
 Minecraft client RCE published as **minecraft2shell**. The repository analyses
 the underlying FreeType vulnerability, provides an isolated lab that reproduces
-the delivery chain, detects it on the network with Suricata, and verifies the
-mitigations.
+the chain up to the takeover of the client in a Windows guest, detects the
+delivery on the network with Suricata, and verifies the mitigations.
 
 > **Scope.** Everything here is made for an isolated lab: a server in Docker on
-> one host and a client in a Windows VM on a host-only network, or the same
-> client under Wine on a single Linux host (`docs/wine-lab.md`). The upstream
+> one host and a client in a Windows VM on a host-only network; the same
+> client under Wine on a single Linux host (`docs/wine-lab.md`); or in a
+> Windows guest under QEMU on a Linux host with KVM (`lab/qemu/README.md`). The upstream
 > PoC pack is a working exploit for Minecraft 26.3. Serve it only to the client
 > of the lab, and never on a public server. The report is in
 > [`report/report.md`](report/report.md).
@@ -83,19 +84,23 @@ stage runs and nothing is exploited.
 
 ## Reproducing the RCE
 
-1. Prepare the vulnerable client in the VM: `docs/client-vm-setup.md`.
+1. Prepare the vulnerable client: in the VM (`docs/client-vm-setup.md`) or in
+   the Windows guest under QEMU (`lab/qemu/README.md`).
 2. `make poc` stages the upstream pack (downloads it at a pinned commit and
    checks the published SHA-1), then `make up` reloads the server configuration.
 3. Join from the vulnerable client, accept the pack, `make trigger`.
 4. Record the evidence as listed in `docs/reproduction-runbook.md`.
 
-The run in the VM is prepared from documentation and the upstream PoC and has
-not been made yet. The steps up to the trigger were run in the single-host
-form (Wine lab): the pack was delivered and both phases were accepted, but no
-Calculator appeared there (`docs/wine-lab.md`). The VM, or a Windows machine,
-is needed for the reproduction of the native stage. The memory error itself
-needs neither: `lab/linux-asan/` shows it on Linux with an instrumented build
-of FreeType (`docs/examples/asan-oob-write.txt`).
+The native stage was reproduced in the third form of the lab, a Windows 10
+guest under QEMU on a Linux host with KVM (`lab/qemu/`): with the unmodified
+pack the game started Calculator from its own process and exited, in 2 of 3
+runs (`docs/examples/qemu-rce-run.txt`). The run in the VM of the Docker lab is
+prepared from documentation and the upstream PoC and has not been made yet.
+In the single-host form (Wine lab) the pack was delivered and both phases
+were accepted, but no Calculator appeared there (`docs/wine-lab.md`). The
+memory error itself needs no Windows at all: `lab/linux-asan/` shows it on
+Linux with an instrumented build of FreeType
+(`docs/examples/asan-oob-write.txt`).
 
 ## Single host without Windows: the Wine lab
 
@@ -127,9 +132,8 @@ Two more parts of the lab need no Windows machine:
   with 2.15.0 (`docs/examples/asan-oob-write.txt`).
 * `lab/qemu/` installs a Windows 10 Enterprise LTSC Evaluation guest under
   QEMU without interaction and controls it from the host, for the native stage
-  on a Linux machine. The installation, the control channel and the transfer
-  of the game files are verified; the client did not run in pure emulation and
-  needs KVM (`lab/qemu/README.md`).
+  on a Linux machine. With KVM the native stage of the PoC fired there in 2 of
+  3 runs; in pure emulation the client does not run (`lab/qemu/README.md`).
 
 ## Detection
 
@@ -161,6 +165,7 @@ ids-local` does the same with the Suricata package of the host.
 | `lab/wine/run.py --pack PACK` | Single-host lab: server, pack host, client under Wine, trigger; `--record`, `--shots`, `--phases` |
 | `lab/wine/harness/analyze.py --fonts DIR` | Replay the FreeType calls of the client on the pack's fonts under Wine and tabulate where the heap puts the interpreter context |
 | `lab/linux-asan/asan.py --fonts DIR` | Build FreeType 2.14.3 and 2.15.0 with the address sanitizer and load the pack's fonts with the calls of the client: the access past the point buffer appears with 2.14.3 only |
+| `lab/qemu/host.py run --pack PACK` | Windows guest under QEMU (needs KVM): server, pack host, capture, recording, the client in the guest and the trigger; `lab/qemu/README.md` |
 
 ## Documentation
 
@@ -174,6 +179,7 @@ ids-local` does the same with the Suricata package of the host.
 | `docs/detection.md` | Rules, correlation, limits, validation |
 | `docs/mitigation.md` | Fix, measures of a player, verification matrix |
 | `docs/wine-lab.md` | Single-host lab under Wine: requirements, options, results |
+| `lab/qemu/README.md` | Windows 10 guest under QEMU: hardware virtualisation, usage, measurements, what is verified |
 | `demo/demo-script.md` | Storyboard of the demo video |
 
 ## References
