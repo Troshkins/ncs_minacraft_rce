@@ -3,7 +3,7 @@
 **Course:** Network and Cyber Security (F26), group project
 **Topic:** *minecraft2shell* — out-of-bounds write in FreeType `Ins_SHZ`: exploitation and mitigation
 **Repository:** <https://github.com/wannebetheshy/ncs_minecraft_rce>
-**Images:** built from the Dockerfiles in the repository: [`minecraft/Dockerfile`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/minecraft/Dockerfile) for the Minecraft server, [`suricata/Dockerfile`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/suricata/Dockerfile) for the sensor, and for the pack host the official `nginx:stable-alpine` with [`resourcepack/nginx.conf`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/resourcepack/nginx.conf) mounted into it; [`docker-compose.yml`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/docker-compose.yml) joins the three. No images are published on Docker Hub.
+**Images:** on Docker Hub: [`wannebetheshy1/minecraft-server`](https://hub.docker.com/r/wannebetheshy1/minecraft-server) (tag `26.3`) and [`wannebetheshy1/suricata`](https://hub.docker.com/r/wannebetheshy1/suricata) (tag `8.0`), built from [`minecraft/Dockerfile`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/minecraft/Dockerfile) and [`suricata/Dockerfile`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/suricata/Dockerfile); the pack host is the official `nginx:stable-alpine` ([on Docker Hub](https://hub.docker.com/_/nginx)) with [`resourcepack/nginx.conf`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/resourcepack/nginx.conf) mounted into it; [`docker-compose.yml`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/docker-compose.yml) joins the three.
 **Demo video:** <https://youtu.be/DR-5nZAsBB0> (4 min 30 s; storyboard in
 `demo/demo-script.md`).
 
@@ -36,6 +36,7 @@ The sections follow both outlines of the assignment:
 | Static triage of the PoC pack | done: 144 of 144 fonts flagged |
 | The memory error itself, with an instrumented build | shown natively on Linux: FreeType 2.14.3 reads and writes past the point buffer in `Move_Zp2_Point` on 144 of 144 fonts; 2.15.0 reports nothing |
 | Rules with the real engine (Suricata 8.0.8) | done: configuration and rules accepted; the replay of the simulated capture alerts from all seven rules and raises an incident |
+| Docker lab with Docker | run on a Docker host (Alpine 3.24 in a virtual machine, Docker 29): the server 26.3, the pack host and the sensor started; the pack was served with its announced SHA-1; `make ids-test` passed twice with the same counts; the images are on Docker Hub |
 | Chain with the real client 26.3 | done in the single-host lab (Wine): benign twin, delivery and trigger of the PoC pack, capture, analyzer, sensor |
 | Native stage of the PoC | reproduced in a Windows 10 guest under QEMU with KVM (`lab/qemu/`): in 2 of 3 runs the game started Calculator from its own process and exited. Under Wine the same pack does not fire; the harness of the lab measures why (`docs/wine-lab.md`, section 6) |
 | Mitigation verified (T2) | with the rebuilt library that the launcher delivers, in the same Windows client: 4 of 4 passes with the same unmodified pack and the same trigger; every actionbar of phases F and A was accepted, the game stayed in the world and no Calculator started |
@@ -74,10 +75,11 @@ mitigation and verify it.
    without any Minecraft software, so the analyzer and the rules can be tested
    before the lab exists.
 5. **Reproduce, detect, mitigate, verify.** Run the chain with the sensor
-   recording, then repeat it against the patched client and compare. The chain
-   was run in three forms of the lab: on the Docker host, in the single-host lab
-   with the client under Wine and, for the native stage, in a Windows guest
-   under QEMU; the pass against the patched client is test T2 of section 9.
+   recording, then repeat it against the patched client and compare. The Docker
+   lab was run on a Docker host for the server, the pack host and the sensor;
+   the chain with a client was run in the single-host lab and, for the native
+   stage, in a Windows guest under QEMU; the pass against the patched client is
+   test T2 of section 9.
 
 The lab consists of a Docker host (Linux) and a Windows VM connected by a
 host-only network (Figure 1): `docs/lab-topology.md`. A second form of the lab runs the
@@ -365,8 +367,8 @@ image runs Suricata 8.0.8, the package of Alpine 3.24.
 | Check | Result |
 |-------|--------|
 | Rules well formed; patterns match the simulated wire format as intended | 94 automated tests pass |
-| Suricata accepts the rules and the configuration | yes with Suricata 8.0.8: 7 rules loaded, 0 failed. The same test in the sensor container (`make ids-test`) still needs the Docker host |
-| Alerts on the replay of the simulated capture | alerts from all seven rules, the pack stored, one incident with four stages (`make ids-local`) |
+| Suricata accepts the rules and the configuration | yes with Suricata 8.0.8: 7 rules loaded, 0 failed; the same in the sensor container on a Docker host |
+| Alerts on the replay of the simulated capture | alerts from all seven rules, the pack stored, one incident with four stages (`make ids-local`); the same in the sensor container on a Docker host (`make ids-test`, run twice: 306 alerts and one incident each time) |
 | Alerts and incident on a real capture of the lab | yes, on the capture of the single-host lab: 317 alerts from all seven rules, the PoC pack stored, one incident with all five stages |
 | Alerts and incident on the capture of the run with code execution (Windows guest) | 212 alerts from all seven rules (2; 199; 1; 1; 1; 1; 7), the pack stored, one incident with all five stages (`docs/examples/qemu-rce-run.txt`) |
 | Console on another port | rules 1000201 and 1000202 first required port 25575 and stayed silent in the guest lab, whose console runs on 26575; they now recognise the console by the structure of its packets, and the synthetic capture gives the same picture as before |
@@ -423,6 +425,18 @@ Difficulties met while preparing the project:
   simulated TCP handshake carried wrong acknowledgement numbers, so the engine
   never saw established flows. The capture of the real client confirmed the
   corrected rule.
+* **The Docker lab met Docker for the first time.** No Docker host was at
+  hand while the lab was written; the unit tests and the replay through the
+  engine covered the rules, but not the composition of the services. On a
+  Docker host four defects showed at once. The pack host answered 404 for the
+  pack, because its nginx configuration set no document root (the official
+  image keeps it in the file that the configuration replaces). The replay
+  target of the sensor passed a log directory that did not exist and appended
+  to the log of an earlier run, so the alert counts doubled. The benign twin
+  did not find the font of Alpine. All four were fixed and the lab was run
+  again: the three services started, the pack was served with its announced
+  SHA-1, the live sensor loaded the seven rules, and `make ids-test` passed
+  twice with the same counts.
 * **A new major version of the sensor.** The Alpine 3.24 package brings
   Suricata 8.0.8. Two settings of the configuration differ from 7.0: the event
   type for files is called `files` (the old name `fileinfo` is rejected) and

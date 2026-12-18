@@ -21,6 +21,7 @@ DEFAULT_DESCRIPTION = "Benign twin of the minecraft2shell pack (lab test only)"
 # pack format 97 is the one the upstream pack declares and the 26.3 client accepts
 DEFAULT_PACK_FORMAT = 97
 FALLBACK_FONTS = [
+    "/usr/share/fonts/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",

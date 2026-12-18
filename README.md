@@ -89,17 +89,16 @@ stage runs and nothing is exploited.
 
 ## Images
 
-The server and the sensor are built from the Dockerfiles of this repository
-(`minecraft/Dockerfile`, `suricata/Dockerfile`); the pack host is the official
-`nginx:stable-alpine` with `resourcepack/nginx.conf` mounted into it, and
-`docker-compose.yml` joins the three. No images are published on a registry.
-To publish them under a Docker Hub account anyway:
+On Docker Hub: [`wannebetheshy1/minecraft-server:26.3`](https://hub.docker.com/r/wannebetheshy1/minecraft-server)
+and [`wannebetheshy1/suricata:8.0`](https://hub.docker.com/r/wannebetheshy1/suricata),
+built from `minecraft/Dockerfile` and `suricata/Dockerfile`. The pack host is
+the official `nginx:stable-alpine` with `resourcepack/nginx.conf` mounted into
+it, and `docker-compose.yml` joins the three. To build and push the two images
+under another account:
 
 ```sh
 IMAGE_PREFIX=<account> make push
 ```
-
-This pushes `<account>/minecraft-server:26.3` and `<account>/suricata:8.0`.
 
 ## Reproducing the RCE
 

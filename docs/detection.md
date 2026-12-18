@@ -110,7 +110,7 @@ of the client.
 | Suricata accepts the configuration and the rules (`suricata -T`) | yes with Suricata 8.0.8: 7 rules loaded, 0 failed |
 | Replay of the synthetic capture through the engine | alerts from all seven rules, the pack stored, one incident for the client with four stages (`make ids-local`; `docs/examples/suricata-replay.txt`) |
 | Real capture of the 26.3 client, run in the Wine lab | 317 alerts: 1000201: 2, 1000202: 288, 1000203: 1, 1000204: 1, 1000205: 1, 1000206: 1, 1000207: 23; the PoC pack stored and flagged by the inspector (`SUSPECT`, 144 of 144 fonts); one incident with all five stages (`docs/examples/lab-capture-analysis.txt`, `docs/examples/lab-capture-suricata.txt`) |
-| Same replay in the sensor container (`make ids-test`) | prepared; to be run on the Docker host |
+| Same replay in the sensor container (`make ids-test`) | done on a Docker host (Alpine 3.24, Docker 29): run twice with the same result, 306 alerts, the pack stored, one incident with four stages |
 | Real capture of the 26.3 client in the Windows guest under QEMU with KVM, in the run in which the exploit fired | 212 alerts: 1000201: 2, 1000202: 199, 1000203: 1, 1000204: 1, 1000205: 1, 1000206: 1, 1000207: 7; the PoC pack stored; one incident with all five stages. The same stages as in a run without code execution (`docs/examples/qemu-rce-run.txt`) |
 | Console on another port | the console rules of revision 1 required port 25575 and raised no alert for the control stage on the capture from the guest lab (console on 26575); revision 2 matches on any port, and the synthetic capture gives the same picture as before |
 
