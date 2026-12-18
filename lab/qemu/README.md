@@ -138,6 +138,7 @@ had been installed in pure emulation, OpenGL through Mesa in the guest.
 | Command-to-frame interval of an actionbar | 0.4 s |
 | Phase F with the delay of the upstream sender (0.65 s) | 93 s for 144 fonts |
 | Native stage | reproduced in 2 of 3 passes that started from a clean guest |
+| The client with the rebuilt library (`lwjgl-freetype` `3.4.3-mojang-2.15.0`) against the same pack | 4 of 4 passes with phases F and A complete, the game in the world, no Calculator |
 
 The two passes in which it fired:
 
@@ -162,6 +163,19 @@ them:
   with a bare drive letter the game keeps no log file.
 * Windows without the Game Bar asks for an app to open the `ms-gamingoverlay`
   link over every game; the prompt is closed by the watcher.
+
+For the pass with the rebuilt library, replace `C:\lab\deps\natives\freetype.dll`
+and the binding jar on the classpath
+(`C:\lab\deps\libraries\org\lwjgl\lwjgl-freetype\3.4.3\lwjgl-freetype-3.4.3.jar`)
+by the files of `lwjgl-freetype-3.4.3-mojang-2.15.0` (classifier `natives-windows`
+and the jar of the same version), keep the originals, check the hashes of the
+files the game will load, and restore the originals afterwards. The patched
+`freetype.dll` has SHA-256 `cf79a6c3...` and reports file version 2.15.0; the
+vulnerable one `fcac5b5a...`.
+
+The evaluation build switched itself off once, about 21 minutes after its
+boot, in the middle of a pass (the desktop showed "Shutting down"); one pass
+per boot avoids it.
 
 ## Measured without KVM: pure emulation
 
@@ -198,7 +212,8 @@ Verified with KVM, on the guest that had been installed in pure emulation:
 the boot of the guest and the polling of its service; the launch of the client
 in the guest; the click on the first-run dialog; the join and the load of the
 pack; the frame measurement; the trigger with the delays of the upstream
-sender; the Calculator with the game as its parent and the exit of the game;
+sender; the Calculator with the game as its parent and the exit of the game; the
+pass with the rebuilt library (4 of 4 without a Calculator);
 the recording, the capture and the result file of a pass; the clean shutdown
 of the guest.
 
