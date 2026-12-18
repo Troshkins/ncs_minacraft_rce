@@ -1,0 +1,49 @@
+Passes with the client that has the rebuilt library, against the unmodified PoC pack
+================================================================================
+Windows 10 client, stock 26.3 with lwjgl-freetype 3.4.3-mojang-2.15.0 (FreeType 2.15.0),
+freetype.dll SHA-256 cf79a6c3b6e8466fa9124ac795a6753512f6a715a768dc7d59b1de22ba19345b;
+the same pack (SHA-1 F2E2859318152E32FC331D2291C2EC40FFB3C372), the same trigger as the passes
+that fired: quiet 15 s, F 0.65 s, A 1.2 s. One pass per boot of the client. The clock of the client
+is set to the year 2021, which its evaluation build requires.
+
+1. The four passes
+----------------------------------------------------------------------
+pass  date and time (UTC)   phase F      phase A      Calculator
+      2026-12-17 08:41     144/144      144/144      none
+      2026-12-18 12:55     144/144      144/144      none
+      2026-12-18 13:07     144/144      144/144      none
+      2026-12-18 13:19     144/144      144/144      none
+
+In every pass the game stayed in the world after the trigger; the watcher in the client
+recorded no Calculator. With the vulnerable library the same client started Calculator in 2 of
+3 passes, in the first phase A (after the actionbar on font ctf:deferred-053 and on
+ctf:deferred-016).
+
+2. python3 tools/analyze_pcap.py run.pcap    (pass of 2026-12-18 12:55)
+----------------------------------------------------------------------
+capture    26678 packets, 3 TCP conversations, 614.181 s, link type [1]
+rcon       127.0.0.1:36964 -> 127.0.0.1:26575: 1 authentication (password in clear), 582 commands, 294 actionbars
+minecraft  127.0.0.1:32998 -> 127.0.0.1:26565
+           protocol 777 (26.3), intent login, player LabClient
+           offline mode: no Encryption Request, the stream stays readable
+           compression threshold 256
+           +0.444 s  Add Resource Pack (configuration): url http://10.0.2.2:9766/resource-pack.zip, sha1 f2e2859318152e32fc331d2291c2ec40ffb3c372, forced true
+           +0.461 s  client answers: accepted
+           +0.513 s  client answers: downloaded
+           +2.838 s  client answers: loaded
+           +42.956 s to +322.867 s: 288 Set Action Bar Text packets, 144 fonts (ctf:deferred-000 .. ctf:deferred-143)
+           glyphs 'F' x144, 'A' x144
+http       127.0.0.1:37678 -> 127.0.0.1:9766: GET /resource-pack.zip (Host 10.0.2.2:9766, User-Agent Minecraft Java/26.3)
+           200 application/zip, 319477 bytes
+           sha1 f2e2859318152e32fc331d2291c2ec40ffb3c372
+           zip: Minecraft resource pack (pack.mcmeta inside the ZIP)
+           zip: resource pack with 144 font files and 144 definitions
+           zip: file names of the minecraft2shell pack (assets/ctf/font/deferred-NNN)
+correlation
+           +0.444 s server announces pack (f2e2859318152e32fc331d2291c2ec40ffb3c372)  ->  +0.469 s client downloads 319477 bytes: SHA-1 MATCH, 0.025 s later
+visibility
+           Offline mode: the Minecraft stream is not encrypted; packets below the compression threshold are readable as they are, larger ones are zlib frames.
+
+The stages on the wire are those of a pass with code execution: the push, the download of
+the pack with the same SHA-1 and 288 actionbar packets. The success of the exploit and the
+effect of the fix are not visible on the wire.
