@@ -95,6 +95,8 @@ sim:
 ids-test: sim
 	docker compose build suricata
 	docker compose run --rm suricata -T
+	mkdir -p suricata/log/sim          # the engine does not create its log directory; a second run must not append
+	rm -f suricata/log/sim/eve.json
 	docker compose run --rm suricata -r /captures/sim-delivery.pcap -l /var/log/suricata/sim
 	$(MAKE) correlate EVE=suricata/log/sim/eve.json
 
