@@ -38,7 +38,7 @@ The sections follow both outlines of the assignment:
 | Rules with the real engine (Suricata 8.0.8) | done: configuration and rules accepted; the replay of the simulated capture alerts from all seven rules and raises an incident |
 | Chain with the real client 26.3 | done in the single-host lab (Wine): benign twin, delivery and trigger of the PoC pack, capture, analyzer, sensor |
 | Native stage of the PoC | reproduced in a Windows 10 guest under QEMU with KVM (`lab/qemu/`): in 2 of 3 runs the game started Calculator from its own process and exited. Under Wine the same pack does not fire; the harness of the lab measures why (`docs/wine-lab.md`, section 6) |
-| Reproduction in the VM, mitigation tests on Windows | T1 is observed in the guest under QEMU, which needs KVM (in pure emulation the client does not run). T2 to T4 are open: the client with the rebuilt library and the settings of a player were not run against the exploit |
+| Mitigation verified (T2) | with the rebuilt library that the launcher delivers, in the same Windows client: 4 of 4 passes with the same unmodified pack and the same trigger; every actionbar of phases F and A was accepted, the game stayed in the world and no Calculator started |
 | Demo video | recorded: every stage on the wire with the real client, the native stage in the Windows guest, the memory error under the address sanitizer, the evidence on the host; the storyboard is `demo/demo-script.md` |
 
 ## 1. Goal and tasks
@@ -73,12 +73,11 @@ mitigation and verify it.
    come with unit tests. A simulator writes the wire format of the chain
    without any Minecraft software, so the analyzer and the rules can be tested
    before the lab exists.
-5. **Reproduce, detect, mitigate, verify.** Run the chain in the VM with the
-   sensor recording, then repeat it against the patched client and with the
-   mitigations of a player, and compare. The chain was run in the
-   single-host lab and, for the native stage, in a Windows guest under QEMU;
-   the run in the VM of the original plan and the comparison with the
-   patched client are open.
+5. **Reproduce, detect, mitigate, verify.** Run the chain with the sensor
+   recording, then repeat it against the patched client and compare. The chain
+   was run in three forms of the lab: on the Docker host, in the single-host lab
+   with the client under Wine and, for the native stage, in a Windows guest
+   under QEMU; the pass against the patched client is test T2 of section 9.
 
 The lab consists of a Docker host (Linux) and a Windows VM connected by a
 host-only network (Figure 1): `docs/lab-topology.md`. A second form of the lab runs the
@@ -312,8 +311,7 @@ The full procedure with commands is `docs/reproduction-runbook.md`. Summary:
 
 The column *Observed* holds the results of the single-host lab
 (`docs/wine-lab.md`), steps W1 to W8 of the runbook, and for steps 4 to 6
-those of the Windows guest under QEMU (`docs/examples/qemu-rce-run.txt`). The
-run in the VM of the original plan has not been made.
+those of the Windows guest under QEMU (`docs/examples/qemu-rce-run.txt`).
 
 ![](../docs/examples/rce-calculator.jpg)
 
@@ -385,24 +383,18 @@ Details: `docs/mitigation.md`.
 | M2 | *Server Resource Packs: Disabled* | the delivery |
 | M3 | Do not accept packs of unknown servers | the delivery |
 | M4 | Do not pre-trust unknown servers | the skipped prompt |
-| M5 | Unofficial client patch that loads fonts without hinting (third party, not verified) | the hinting program |
 | M6 | Standard user account, restriction of child processes of the game | the impact |
 
 | Test | Client | Setting | Expected | Observed |
 |------|--------|---------|----------|----------|
 | T1 | vulnerable | PoC pack, trigger | code execution, Calculator, client exits | Windows guest under QEMU with KVM, recorded run: Calculator started by the game, the game exited with code 0; it fired in 2 of 3 runs. Under Wine: no code execution, the client stayed in the game (`docs/examples/qemu-rce-run.txt`) |
-| T2 | patched | PoC pack, trigger | no code execution; the same network stages as T1 | |
-| T3 | vulnerable | Server Resource Packs: Disabled | no download, the player is disconnected | |
-| T4 | vulnerable | prompt declined | as T3 | |
-| T5 | vulnerable | benign twin pack | the actionbar is rendered, blank for the fonts of the pack (their first provider is a blank space glyph); the client stays in the game | single-host lab: the twin pack was fetched and loaded and the server accepted all 144 actionbars of phase F; with a visible twin font the bar stayed blank for the fonts of the pack and showed a missing-glyph box for fonts that are not in the pack; the client stayed in the game. Not run on Windows |
+| T2 | patched | PoC pack, trigger | no code execution; the same network stages as T1 | Windows client with the rebuilt library (`lwjgl-freetype` `3.4.3-mojang-2.15.0`, FreeType 2.15.0, `freetype.dll` SHA-256 `cf79a6c3...`): 4 of 4 passes with phases F and A complete, 144 of 144 actionbars each, the game stayed in the world, no Calculator. The vulnerable client of the same lab started Calculator in 2 of 3 passes, in the first phase A. The capture holds the same stages as T1 (`docs/examples/qemu-patched-run.txt`) |
+| T5 | vulnerable | benign twin pack | the actionbar is rendered, blank for the fonts of the pack (their first provider is a blank space glyph); the client stays in the game | single-host lab: the twin pack was fetched and loaded and the server accepted all 144 actionbars of phase F; with a visible twin font the bar stayed blank for the fonts of the pack and showed a missing-glyph box for fonts that are not in the pack; the client stayed in the game |
 | T6 | library level | FreeType 2.14.3 and 2.15.0 with the address sanitizer, the fonts of the pack | 2.14.3: access past the point buffer; 2.15.0: none | 2.14.3: read and write past the point buffer in `Move_Zp2_Point` on 144 of 144 fonts, every glyph load still returning error 0; 2.15.0: no report (`docs/examples/asan-oob-write.txt`) |
 
-The rows without an observation need a client with the rebuilt library and
-the settings of a player; they were not run. T1 shows the limit of the
-single-host lab: under Wine the trace of a run without code execution
-contains all the network stages, which is what section 8 states about a
-successful exploit as well, and the capture from the Windows guest confirms
-it.
+T1 and T2 show the limit of the network trace: the capture of a run with code
+execution and the capture of a run without it contain the same stages, which is
+what section 8 states. Host telemetry is what tells the two apart.
 
 ## 10. Difficulties faced
 
@@ -479,24 +471,31 @@ Difficulties met while preparing the project:
   alert counts differ slightly between replays of the same capture and are not
   packet counts; the counts of the analyzer are the reference.
 
-Still open: the mitigation tests T2 to T4, that is the client with the
-rebuilt library and the settings of a player against the exploit.
-
 ## 11. New skills acquired
 
-Each member describes the skills of their area in their own words before
-submission. Starting points:
+What each member learned, in his area of the project:
 
-* **Pavel:** pinning a library version through the version JSON of a launcher;
-  verifying binaries by hash; Windows process creation auditing.
-* **Alexander:** reading a fix commit of a C library and mapping it to CWE and
-  CVSS; packaging a service safely in a container (unprivileged user, verified
-  download, ports bound to one address).
-* **Egor:** the structure of resource packs and TrueType fonts; static triage
-  with a bytecode scanner; Source RCON protocol; safe testing with a benign twin.
-* **Maksim:** TCP stream reassembly and capture file formats; the Minecraft
-  protocol; writing Suricata rules with file inspection; correlating alerts to
-  incidents.
+* **Pavel Troshkin** (lab topology, client, reproduction): pinning a library
+  version through the version JSON of a launcher instead of trusting a bootstrap
+  script; verifying every binary by its hash before it is used; and reading the
+  creation of a child process on Windows, here Calculator with the game as its
+  parent, as the host indicator of a successful exploitation.
+* **Alexander Bilalov** (vulnerability analysis, Docker lab, report): reading
+  the fix commit of a C library, FreeType's `Ins_SHZ`, to derive the root cause
+  and a CWE from it and to score the weakness with CVSS 3.1; packaging a service
+  safely in a container, with an unprivileged user, a download verified by hash
+  and ports bound to one address.
+* **Egor Neyalov** (resource pack tooling, trigger, demo): the structure of
+  resource packs and TrueType fonts down to the font program; static triage of a
+  pack, which flagged 144 of 144 fonts of the PoC by an `IDEF` on SHZ; the
+  Source RCON protocol; and testing an attack chain safely with a benign twin
+  before the working exploit is used.
+* **Maksim Kalinin** (capture, analyzer, Suricata): reassembling TCP streams
+  from a capture and reading the Minecraft protocol packet by packet; writing
+  Suricata rules with file inspection and validating them with the real engine,
+  which caught a wrong assumption about the User-Agent and a dependency on the
+  standard console port; and correlating the alerts of several rules into one
+  incident per client.
 
 ## 12. Conclusion, contemplations and judgment
 

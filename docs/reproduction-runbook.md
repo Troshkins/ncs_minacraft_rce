@@ -140,8 +140,10 @@ T1 gave no code execution, the client stayed in the game and the network
 stages were those of phase C; in T5 the twin pack was fetched and loaded, the
 server accepted all 144 actionbars of phase F, and with a visible twin font
 the bar stayed blank for the fonts of the pack
-([wine-lab.md](wine-lab.md), section 6). T2 to T4, and T5 in the Windows
-guest, are open.
+([wine-lab.md](wine-lab.md), section 6). T2 was observed in the same Windows
+client with the rebuilt library: 4 of 4 passes completed phases F and A with
+the game in the world and no Calculator (`examples/qemu-patched-run.txt`).
+T3, T4 and T5 in the Windows client are open.
 
 ## Isolation checklist
 
