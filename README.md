@@ -14,7 +14,7 @@ delivery on the network with Suricata, and verifies the mitigations.
 > of the lab, and never on a public server. The report is in
 > [`report/report.md`](report/report.md).
 
-The demo video (4 min 30 s) is at <https://youtu.be/DR-5nZAsBB0>; its
+The demo video (5 min 56 s) is at <https://youtu.be/uq_cIogm1h8>; its
 storyboard is `demo/demo-script.md`. A PDF of the report for printing comes
 from `make pdf` (needs pandoc, typst and graphviz) and lands in
 `build/report.pdf`.

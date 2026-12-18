@@ -4,7 +4,7 @@
 **Topic:** *minecraft2shell* — out-of-bounds write in FreeType `Ins_SHZ`: exploitation and mitigation
 **Repository:** <https://github.com/wannebetheshy/ncs_minecraft_rce>
 **Images:** on Docker Hub: [`wannebetheshy1/minecraft-server`](https://hub.docker.com/r/wannebetheshy1/minecraft-server) (tag `26.3`) and [`wannebetheshy1/suricata`](https://hub.docker.com/r/wannebetheshy1/suricata) (tag `8.0`), built from [`minecraft/Dockerfile`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/minecraft/Dockerfile) and [`suricata/Dockerfile`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/suricata/Dockerfile); the pack host is the official `nginx:stable-alpine` ([on Docker Hub](https://hub.docker.com/_/nginx)) with [`resourcepack/nginx.conf`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/resourcepack/nginx.conf) mounted into it; [`docker-compose.yml`](https://github.com/wannebetheshy/ncs_minecraft_rce/blob/main/docker-compose.yml) joins the three.
-**Demo video:** <https://youtu.be/DR-5nZAsBB0> (4 min 30 s; storyboard in
+**Demo video:** <https://youtu.be/uq_cIogm1h8> (5 min 56 s; storyboard in
 `demo/demo-script.md`).
 
 | Member | GitHub | Responsibilities |
